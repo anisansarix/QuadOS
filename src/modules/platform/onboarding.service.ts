@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { normalizeGstin, validateGstin } from "@/lib/india";
 import type { OnboardOrganizationInput } from "@/modules/platform/schemas";
 import { recordAuditLog } from "@/server/audit";
+import { seedCompanyDefaults } from "@/server/finance/seed";
 import { SYSTEM_ROLES } from "@/server/auth/permissions";
 import type { ServerSessionUser } from "@/server/auth/context";
 import { withTenantTx } from "@/server/db";
@@ -92,6 +93,11 @@ export async function onboardOrganization(
             moduleFlags: input.company.moduleFlags,
           })
           .returning({ id: companies.id });
+
+        await seedCompanyDefaults(tx, {
+          organizationId,
+          companyId: company!.id,
+        });
 
         const [branch] = await tx
           .insert(branches)

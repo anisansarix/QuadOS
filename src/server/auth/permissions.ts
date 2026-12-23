@@ -30,6 +30,7 @@ export const PERMISSIONS = [
   "inventory:read",
   "inventory:write",
   "accounting:read",
+  "accounting:write",
   "accounting:post",
   "report:read",
 ] as const;
@@ -79,6 +80,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       "purchase:post",
       "inventory:read",
       "accounting:read",
+      "accounting:write",
       "accounting:post",
       "report:read",
     ],

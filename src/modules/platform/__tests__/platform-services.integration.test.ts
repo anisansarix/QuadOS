@@ -144,6 +144,13 @@ describe("Phase 3.2 platform module services (quados_test as quados_app)", () =>
         await migratorPool.query(`DELETE FROM branches WHERE organization_id = ANY($1::uuid[])`, [
           createdOrgIds,
         ]);
+        await migratorPool.query(`DELETE FROM tax_rates WHERE organization_id = ANY($1::uuid[])`, [
+          createdOrgIds,
+        ]);
+        await migratorPool.query(
+          `DELETE FROM gl_accounts WHERE organization_id = ANY($1::uuid[])`,
+          [createdOrgIds],
+        );
         await migratorPool.query(`DELETE FROM companies WHERE organization_id = ANY($1::uuid[])`, [
           createdOrgIds,
         ]);

@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 
 import type { CreateCompanyInput, UpdateCompanyInput } from "@/modules/platform/schemas";
 import { recordAuditLog } from "@/server/audit";
+import { seedCompanyDefaults } from "@/server/finance/seed";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
@@ -54,6 +55,11 @@ export async function createCompany(
         moduleFlags: input.moduleFlags,
       })
       .returning();
+
+    await seedCompanyDefaults(tx, {
+      organizationId: ctx.organizationId,
+      companyId: created!.id,
+    });
 
     await recordAuditLog(tx, {
       organizationId: ctx.organizationId,
