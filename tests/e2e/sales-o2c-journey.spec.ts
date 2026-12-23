@@ -14,8 +14,15 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
   }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
+    let allowSignUp429 = true;
     page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
+      if (msg.type() === "error") {
+        const text = msg.text();
+        if (allowSignUp429 && text.includes("status of 429 (Too Many Requests)")) {
+          return;
+        }
+        consoleErrors.push(text);
+      }
     });
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
@@ -26,12 +33,24 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     const customerGstin = makeValidGstin("27ABCDE5678F1Z");
 
     // 1. Sign up and onboard (Maharashtra 27)
+    // Better Auth enforces a 3/10s rate limit on sign-up per IP; when all 4 journey specs
+    // run sequentially on 127.0.0.1, retry once after the 10s window expires if throttled.
     await page.goto("/sign-up");
     await page.getByLabel("Full Name").fill("O2C Owner");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: "Create Account" }).click();
+    const rateLimitAlert = page.getByText(/Too many requests/i);
+    const navigated = await page
+      .waitForURL(/\/onboarding/, { timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!navigated && (await rateLimitAlert.isVisible().catch(() => false))) {
+      await page.waitForTimeout(10_500);
+      await page.getByRole("button", { name: "Create Account" }).click();
+    }
     await expect(page).toHaveURL(/\/onboarding/, { timeout: 15_000 });
+    allowSignUp429 = false;
 
     await page.getByLabel("Organization Name").fill(orgName);
     await page.getByLabel("Workspace Slug").fill(`e2e-o2c-${suffix}`);

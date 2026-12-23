@@ -210,26 +210,56 @@ export default async function AppOverviewPage() {
 
       <div className="space-y-3">
         <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
-          Coming Next in Phase 4
+          Purchases &amp; Procure-to-Pay (Active)
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             {
-              title: "Procure-to-Pay (Phase 4.3)",
-              desc: "Purchase Orders, Purchase Bills, Payments Made, Debit Notes & TDS.",
+              href: "/app/purchases/orders",
+              title: "Purchase Orders",
+              desc: "Issue vendor POs with live Input GST previews.",
             },
             {
-              title: "Opening Balances & Reports (Phase 4.4)",
-              desc: "Cutover vouchers, Party Ledger, Aging, GST Registers & Stock Summary.",
+              href: "/app/purchases/bills",
+              title: "Purchase Bills",
+              desc: "GRN weighted-average stock-in, Input GST & bill-time TDS.",
+            },
+            {
+              href: "/app/purchases/debit-notes",
+              title: "Debit Notes",
+              desc: "Vendor adjustments and tracked goods returns.",
+            },
+            {
+              href: "/app/purchases/payments",
+              title: "Payments Made",
+              desc: "Settle AP with the TDS double-deduction guard.",
             },
           ].map((item) => (
-            <Card key={item.title} className="bg-neutral-50/70">
-              <CardHeader>
-                <CardTitle className="text-sm">{item.title}</CardTitle>
-                <CardDescription className="text-xs">{item.desc}</CardDescription>
-              </CardHeader>
-            </Card>
+            <Link key={item.href} href={item.href} className="block">
+              <Card className="h-full transition-colors hover:border-neutral-400">
+                <CardHeader>
+                  <CardTitle className="text-sm">{item.title}</CardTitle>
+                  <CardDescription className="text-xs">{item.desc}</CardDescription>
+                </CardHeader>
+              </Card>
+            </Link>
           ))}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
+          Coming Next in Phase 4
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-1">
+          <Card className="bg-neutral-50/70">
+            <CardHeader>
+              <CardTitle className="text-sm">Opening Balances &amp; Reports (Phase 4.4)</CardTitle>
+              <CardDescription className="text-xs">
+                Cutover vouchers, Party Ledger, AR/AP Aging, GST Registers &amp; Stock Summary.
+              </CardDescription>
+            </CardHeader>
+          </Card>
         </div>
       </div>
     </div>

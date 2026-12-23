@@ -54,6 +54,7 @@ export interface AppShellProps {
   canReadItems: boolean;
   canReadAccounting: boolean;
   canReadSales: boolean;
+  canReadPurchases: boolean;
   canReadCompany: boolean;
 }
 
@@ -70,6 +71,7 @@ export function AppShell({
   canReadItems,
   canReadAccounting,
   canReadSales,
+  canReadPurchases,
   canReadCompany,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -109,6 +111,33 @@ export function AppShell({
       label: "Receipts",
       icon: ReceiptIndianRupee,
       show: canReadSales,
+    },
+  ].filter((item) => item.show);
+
+  const purchasesItems = [
+    {
+      href: "/app/purchases/orders",
+      label: "Purchase Orders",
+      icon: ShoppingBag,
+      show: canReadPurchases,
+    },
+    {
+      href: "/app/purchases/bills",
+      label: "Purchase Bills",
+      icon: FileSpreadsheet,
+      show: canReadPurchases,
+    },
+    {
+      href: "/app/purchases/debit-notes",
+      label: "Debit Notes",
+      icon: FileMinus2,
+      show: canReadPurchases,
+    },
+    {
+      href: "/app/purchases/payments",
+      label: "Payments Made",
+      icon: ReceiptIndianRupee,
+      show: canReadPurchases,
     },
   ].filter((item) => item.show);
 
@@ -238,6 +267,15 @@ export function AppShell({
               Sales
             </p>
             {salesItems.map(renderNavLink)}
+          </div>
+        ) : null}
+
+        {purchasesItems.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <p className="px-3 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+              Purchases
+            </p>
+            {purchasesItems.map(renderNavLink)}
           </div>
         ) : null}
 

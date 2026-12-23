@@ -1,0 +1,14 @@
+import { Badge } from "@/components/ui/badge";
+
+export function PurchaseStatusBadge({ status }: { status: string }) {
+  const variant =
+    status === "POSTED" || status === "PAID" || status === "CONFIRMED" || status === "BILLED"
+      ? "success"
+      : status === "CANCELLED"
+        ? "destructive"
+        : status === "PARTIALLY_PAID"
+          ? "warning"
+          : "outline";
+
+  return <Badge variant={variant}>{status.replaceAll("_", " ")}</Badge>;
+}

@@ -27,6 +27,7 @@ export interface CatalogItemOption {
   hsnSacCode: string;
   unitOfMeasure: string;
   salePrice: string;
+  purchasePrice?: string;
   defaultTaxRateId: string | null;
 }
 
@@ -93,6 +94,8 @@ export function DocumentLineEditor({
   lines,
   onChange,
   disabled = false,
+  priceMode = "sale",
+  taxContextLabel,
 }: {
   items: CatalogItemOption[];
   taxRates: TaxRateOption[];
@@ -102,6 +105,8 @@ export function DocumentLineEditor({
   lines: SalesEditorLine[];
   onChange: (lines: SalesEditorLine[]) => void;
   disabled?: boolean;
+  priceMode?: "sale" | "purchase";
+  taxContextLabel?: string;
 }) {
   const taxRateMap = useMemo(() => new Map(taxRates.map((t) => [t.id, t])), [taxRates]);
   const itemMap = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -155,13 +160,17 @@ export function DocumentLineEditor({
       updateLine(index, { itemId: "" });
       return;
     }
+    const rawPrice =
+      priceMode === "purchase"
+        ? (selected.purchasePrice ?? selected.salePrice)
+        : selected.salePrice;
     updateLine(index, {
       itemId: selected.id,
       itemType: selected.itemType === "SERVICE" ? "SERVICE" : "GOODS",
       description: selected.name,
       hsnSacCode: selected.hsnSacCode,
       unitOfMeasure: selected.unitOfMeasure,
-      unitPrice: Number(selected.salePrice).toFixed(2),
+      unitPrice: Number(rawPrice).toFixed(2),
       taxRateId: selected.defaultTaxRateId ?? lines[index]?.taxRateId ?? "",
     });
   }
@@ -188,6 +197,7 @@ export function DocumentLineEditor({
                 : "INTER_STATE (IGST)"}
             </Badge>
           ) : null}
+          {taxContextLabel ? <Badge variant="outline">{taxContextLabel}</Badge> : null}
         </div>
         {!disabled ? (
           <Button type="button" variant="outline" size="sm" onClick={handleAddLine}>

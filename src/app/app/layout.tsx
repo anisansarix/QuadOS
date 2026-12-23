@@ -35,6 +35,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const canReadItems = ctx.permissions.includes("item:read");
   const canReadAccounting = ctx.permissions.includes("accounting:read");
   const canReadSales = ctx.permissions.includes("sales:read");
+  const canReadPurchases = ctx.permissions.includes("purchase:read");
   const canReadCompany = ctx.permissions.includes("company:read");
 
   return (
@@ -50,6 +51,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       canReadItems={canReadItems}
       canReadAccounting={canReadAccounting}
       canReadSales={canReadSales}
+      canReadPurchases={canReadPurchases}
       canReadCompany={canReadCompany}
     >
       {children}
