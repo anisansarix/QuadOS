@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798041924663,
+      "tag": "0000_init_organizations_companies",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798041937423,
+      "tag": "0001_enable_rls_organizations_companies",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798042202401,
+      "tag": "0002_migrator_rls_policy",
+      "breakpoints": true
+    }
+  ]
+}

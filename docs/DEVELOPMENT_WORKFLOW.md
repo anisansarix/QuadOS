@@ -19,9 +19,15 @@
 ## 2. Local Development Setup (Planned for Phase 2)
 
 - **Prerequisites:**
-  - **Node.js 24 LTS** (currently installed: `v24.22.3`) + **Corepack / pnpm** (package manager enabled in Phase 2).
-  - **Docker Desktop + Docker Compose v2** (with WSL 2 on Windows 11 Home) for local PostgreSQL 16+ parity.
-  - **PostgreSQL client (`psql`)** optional locally (can also run via `docker compose exec postgres psql`).
+  - **Node.js 24 LTS** (installed: `v24.22.3`) + **`npm` (`11.19.1`, `package-lock.json`)** — active package manager (Corepack `enable` requires elevated permissions on Windows).
+  - **PostgreSQL 16+** (native local `postgresql-16.16` or Docker Compose v2).
+  - **PostgreSQL client (`psql`)** (installed at `C:\Program Files\PostgreSQL\16\bin\psql.exe` on local Windows dev host).
+- **Database & Test Scripts:**
+  - `npm run db:generate` — generate Drizzle SQL migrations from `src/server/db/schema/`.
+  - `npm run db:migrate` — apply migrations to `quados_dev` via `DATABASE_MIGRATION_URL` (`quados_migrator`).
+  - `npm run db:migrate:test` — apply migrations to `quados_test` via `TEST_DATABASE_MIGRATION_URL` (`quados_migrator`).
+  - `npm run test` — run fast Vitest unit tests (`*.test.ts`, excluding `*.integration.test.ts`).
+  - `npm run test:integration` — run Vitest PostgreSQL 16 RLS integration tests (`*.integration.test.ts`) against `TEST_DATABASE_URL` (`quados_app`).
 - **Windows PowerShell 5.1 Rules:**
   - Use `;` (and check `$LASTEXITCODE`) instead of `&&` or `||`.
   - Do not assume bash utilities (`grep`, `head`, `tail`, `rm -rf`).

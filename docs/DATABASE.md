@@ -26,7 +26,7 @@
 
 ## 3. Tenant Isolation & RLS Blueprint
 
-- Every tenant-owned table includes a non-null `organization_id UUID NOT NULL` column.
+- Every tenant-owned table includes a non-null `organization_id UUID NOT NULL` column and a composite unique constraint **`UNIQUE (organization_id, id)`** so child/financial tables enforce composite foreign keys preventing cross-tenant references.
 - Every tenant-owned table runs **both**:
   - `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;`
   - `ALTER TABLE <table> FORCE ROW LEVEL SECURITY;`
@@ -42,7 +42,7 @@
 ### 4.1 Auth, Tenancy & Org Hierarchy
 | Table | Key Columns & Constraints |
 | :--- | :--- |
-| **Better Auth tables** | `users`, `sessions`, `accounts` (auth providers), `verifications`, `organizations`, `members`, `invitations` (managed via Better Auth Drizzle adapter). |
+| **Better Auth tables** | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications` (prefixed `auth_*` to avoid collisions with ERP `gl_accounts` and isolate identity lookups from tenant `FORCE RLS`); org membership tables managed via Better Auth Drizzle adapter. |
 | **`companies`** | `id`, `organization_id`, `legal_name`, `pan` (unique per org), `base_currency` (`'INR'`), `fy_start_month` (`4`), `rounding_mode` (`'nearest_rupee'` \| `'exact_paise'`, default `'nearest_rupee'`), `inventory_enabled` (`bool`), `archived_at`. |
 | **`branches`** | `id`, `organization_id`, `company_id`, `name`, `gstin` (nullable for unregistered; unique per org when set), `state_code` (2-digit Indian GST state code), `address_json`, `is_default`, `archived_at`. |
 | **`warehouses`** | `id`, `organization_id`, `company_id`, `branch_id`, `code` (unique per company), `name`, `archived_at`. |
@@ -53,14 +53,14 @@
 | :--- | :--- |
 | **`parties`** | `id`, `organization_id`, `company_id`, `party_type` (`'CUSTOMER'` \| `'VENDOR'` \| `'BOTH'`), `legal_name`, `gstin`, `pan`, `state_code`, `billing_address_json`, `shipping_address_json`, `payment_terms_days`, `default_tds_section`, `archived_at`. |
 | **`uoms`** | `id`, `organization_id`, `code` (`PCS`, `KG`, `HRS`, etc.), `name`, `decimal_places`. |
-| **`tax_rates`** | `id`, `organization_id` (nullable for global seed templates), `code`, `cgst_rate`, `sgst_rate`, `igst_rate`, `cess_rate` (`NUMERIC(18,4)`). |
+| **`system_tax_templates` & `tax_rates`** | Global default GST rates live in read-only `system_tax_templates` and are copied into each org's tenant-scoped `tax_rates` (`organization_id NOT NULL`). Avoids nullable `organization_id` so every tenant table obeys one uniform `FORCE RLS` policy. Columns: `id`, `organization_id`, `code`, `cgst_rate`, `sgst_rate`, `igst_rate`, `cess_rate` (`NUMERIC(18,4)`). |
 | **`tax_rules`** | `id`, `organization_id`, `tax_category`, `hsn_sac_prefix`, `tax_rate_id`, `effective_from DATE`, `effective_to DATE` (nullable). Unique non-overlapping effective range per category/prefix. |
 | **`items`** | `id`, `organization_id`, `company_id`, `item_type` (`'GOODS'` \| `'SERVICE'`), `sku`, `name`, `hsn_sac_code`, `uom_id`, `track_inventory` (`CHECK (item_type = 'GOODS' OR track_inventory = false)`), `default_sale_price`, `default_purchase_price`, `tax_category`, `default_tds_section`, `archived_at`. |
 
 ### 4.3 Document Sequences & Idempotency
 | Table | Key Columns & Constraints |
 | :--- | :--- |
-| **`document_sequences`** | `id`, `organization_id`, `company_id`, `branch_id`, `doc_type`, `financial_year` (e.g., `'2026-27'`), `prefix`, `next_number`, `padding`. Unique `(organization_id, branch_id, doc_type, financial_year)`. Locked with `SELECT ... FOR UPDATE` inside posting transaction. |
+| **`document_sequences`** | `id`, `organization_id`, `company_id`, `branch_id`, `doc_type`, `financial_year` (e.g., `'2026-27'`), `prefix`, `next_number`, `padding`. Unique `(organization_id, branch_id, doc_type, financial_year)`. Opening Balance vouchers use a dedicated `OPENING_BALANCE` (`OB`) sequence so statutory GST invoice numbers are never consumed. Locked with `SELECT ... FOR UPDATE` inside posting transaction. |
 | **`idempotency_keys`** | `id`, `organization_id`, `key`, `endpoint`, `request_hash`, `response_status`, `response_body_json`, `created_at`, `expires_at`. Unique `(organization_id, key, endpoint)`. |
 
 ### 4.4 Commercial Documents (Draft → Posted → Reversed/Voided)
@@ -85,7 +85,7 @@ All posted documents store **snapshotted** party details, GSTIN, Place of Supply
 ### 4.6 Minimal Double-Entry Accounting Backbone
 | Table | Key Columns & Invariants |
 | :--- | :--- |
-| **`accounts`** | `id`, `organization_id`, `company_id`, `code`, `name`, `account_type` (`ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`), `system_key` (nullable unique per company). Seeded Indian SMB accounts include: `AR`, `AP`, `SALES_REVENUE`, `SERVICE_REVENUE`, `PURCHASES_COGS`, `INVENTORY_ASSET`, `OUTPUT_CGST`, `OUTPUT_SGST`, `OUTPUT_IGST`, `INPUT_CGST`, `INPUT_SGST`, `INPUT_IGST`, `TDS_RECEIVABLE`, `TDS_PAYABLE`, `ROUNDING_ADJUSTMENT`, `CASH_BANK`, `OPENING_BALANCE_EQUITY`. |
+| **`gl_accounts`** | ERP Chart of Accounts (named `gl_accounts` to avoid collision with Better Auth `auth_accounts`). `id`, `organization_id`, `company_id`, `code`, `name`, `account_type` (`ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`), `system_key` (nullable unique per company). Seeded Indian SMB accounts include: `AR`, `AP`, `SALES_REVENUE`, `SERVICE_REVENUE`, `PURCHASES_COGS`, `INVENTORY_ASSET`, `OUTPUT_CGST`, `OUTPUT_SGST`, `OUTPUT_IGST`, `INPUT_CGST`, `INPUT_SGST`, `INPUT_IGST`, `TDS_RECEIVABLE`, `TDS_PAYABLE`, `ROUNDING_ADJUSTMENT`, `CASH_BANK`, `OPENING_BALANCE_EQUITY`. |
 | **`journal_entries`** | `id`, `organization_id`, `company_id`, `branch_id`, `entry_number`, `posting_date`, `source_doc_type`, `source_doc_id`, `reversal_of_entry_id` (nullable), `status` (`'POSTED'`), `created_by`, `created_at`. |
 | **`journal_lines`** | `id`, `organization_id`, `journal_entry_id`, `account_id`, `party_id` (optional for AR/AP sub-ledger reconciliation), `debit` (`NUMERIC(18,4)` >= 0), `credit` (`NUMERIC(18,4)` >= 0), `CHECK ((debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0))`. **Atomic invariant:** `SUM(debit) = SUM(credit)` verified before commit (plus optional deferred constraint trigger). **INSERT-only.** |
 
