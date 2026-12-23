@@ -26,14 +26,23 @@ export async function generateSalesInvoicePdf(
   renderer: PdfRenderer = defaultPdfRenderer,
 ): Promise<{ buffer: Buffer; filename: string }> {
   authorize(ctx, "sales:read");
+  return generateSalesInvoicePdfForTenant(ctx.organizationId, invoiceId, renderer);
+}
 
-  const payload = await withTenantTx(ctx.organizationId, async (tx) => {
+/**
+ * Tenant-scoped PDF generator reusable by authorized API routes AND trusted background
+ * jobs that already hold a verified `organizationId` and execute strictly as `quados_app`.
+ */
+export async function generateSalesInvoicePdfForTenant(
+  organizationId: string,
+  invoiceId: string,
+  renderer: PdfRenderer = defaultPdfRenderer,
+): Promise<{ buffer: Buffer; filename: string }> {
+  const payload = await withTenantTx(organizationId, async (tx) => {
     const [invoice] = await tx
       .select()
       .from(salesInvoices)
-      .where(
-        and(eq(salesInvoices.organizationId, ctx.organizationId), eq(salesInvoices.id, invoiceId)),
-      )
+      .where(and(eq(salesInvoices.organizationId, organizationId), eq(salesInvoices.id, invoiceId)))
       .limit(1);
 
     if (!invoice) {
@@ -48,9 +57,7 @@ export async function generateSalesInvoicePdf(
         pdfSettings: companies.pdfSettings,
       })
       .from(companies)
-      .where(
-        and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, invoice.companyId)),
-      )
+      .where(and(eq(companies.organizationId, organizationId), eq(companies.id, invoice.companyId)))
       .limit(1);
 
     if (!company) {
@@ -68,9 +75,7 @@ export async function generateSalesInvoicePdf(
         pincode: branches.pincode,
       })
       .from(branches)
-      .where(
-        and(eq(branches.organizationId, ctx.organizationId), eq(branches.id, invoice.branchId)),
-      )
+      .where(and(eq(branches.organizationId, organizationId), eq(branches.id, invoice.branchId)))
       .limit(1);
 
     if (!branch) {
@@ -82,7 +87,7 @@ export async function generateSalesInvoicePdf(
       .from(salesInvoiceLines)
       .where(
         and(
-          eq(salesInvoiceLines.organizationId, ctx.organizationId),
+          eq(salesInvoiceLines.organizationId, organizationId),
           eq(salesInvoiceLines.salesInvoiceId, invoiceId),
         ),
       )
@@ -98,7 +103,7 @@ export async function generateSalesInvoicePdf(
       .from(gstEinvoiceRecords)
       .where(
         and(
-          eq(gstEinvoiceRecords.organizationId, ctx.organizationId),
+          eq(gstEinvoiceRecords.organizationId, organizationId),
           eq(gstEinvoiceRecords.companyId, invoice.companyId),
           eq(gstEinvoiceRecords.documentType, "SALES_INVOICE"),
           eq(gstEinvoiceRecords.documentId, invoiceId),
@@ -116,7 +121,7 @@ export async function generateSalesInvoicePdf(
       .from(gstEwayBills)
       .where(
         and(
-          eq(gstEwayBills.organizationId, ctx.organizationId),
+          eq(gstEwayBills.organizationId, organizationId),
           eq(gstEwayBills.companyId, invoice.companyId),
           eq(gstEwayBills.documentType, "SALES_INVOICE"),
           eq(gstEwayBills.documentId, invoiceId),

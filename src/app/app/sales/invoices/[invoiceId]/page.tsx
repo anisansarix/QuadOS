@@ -2,10 +2,11 @@ import { notFound, redirect } from "next/navigation";
 
 import { InvoiceDetailClient } from "@/app/app/sales/invoices/[invoiceId]/InvoiceDetailClient";
 import type { SerializedComplianceStatus } from "@/components/compliance/DocumentCompliancePanel";
+import type { SerializedDispatch } from "@/components/sales/InvoiceDispatchPanel";
 import { getDocumentComplianceStatus } from "@/modules/compliance";
-import { listItems, listTaxRates } from "@/modules/masters";
+import { listItems, listParties, listTaxRates } from "@/modules/masters";
 import { listBranches, listWarehouses } from "@/modules/platform";
-import { getInvoiceById } from "@/modules/sales";
+import { getInvoiceById, listInvoiceDispatches } from "@/modules/sales";
 import { getServerSession, requireTenantContext } from "@/server/auth/context";
 
 export const dynamic = "force-dynamic";
@@ -30,18 +31,36 @@ export default async function InvoiceDetailPage({
     notFound();
   }
 
-  const [branches, warehouses, items, taxRates, compliance] = await Promise.all([
-    listBranches(ctx, invoice.companyId),
-    listWarehouses(ctx, invoice.companyId),
-    listItems(ctx, { companyId: invoice.companyId, isActive: true }),
-    listTaxRates(ctx, { companyId: invoice.companyId }),
-    invoice.status === "POSTED"
-      ? getDocumentComplianceStatus(ctx, {
-          documentType: "SALES_INVOICE",
-          documentId: invoice.id,
-        })
-      : Promise.resolve(null),
-  ]);
+  const [branches, warehouses, items, taxRates, parties, compliance, dispatches] =
+    await Promise.all([
+      listBranches(ctx, invoice.companyId),
+      listWarehouses(ctx, invoice.companyId),
+      listItems(ctx, { companyId: invoice.companyId, isActive: true }),
+      listTaxRates(ctx, { companyId: invoice.companyId }),
+      listParties(ctx, { companyId: invoice.companyId }),
+      invoice.status === "POSTED"
+        ? getDocumentComplianceStatus(ctx, {
+            documentType: "SALES_INVOICE",
+            documentId: invoice.id,
+          })
+        : Promise.resolve(null),
+      invoice.status === "POSTED" ? listInvoiceDispatches(ctx, invoice.id) : Promise.resolve([]),
+    ]);
+
+  const customer = parties.find((p) => p.id === invoice.customerId);
+  const serializedDispatches: SerializedDispatch[] = dispatches.map((d) => ({
+    id: d.id,
+    recipientEmail: d.recipientEmail,
+    subject: d.subject,
+    status: d.status,
+    storageProvider: d.storageProvider,
+    storageKey: d.storageKey,
+    emailProvider: d.emailProvider,
+    providerMessageId: d.providerMessageId,
+    errorMessage: d.errorMessage,
+    sentAt: d.sentAt?.toISOString() ?? null,
+    createdAt: d.createdAt.toISOString(),
+  }));
 
   const serializedCompliance: SerializedComplianceStatus | null = compliance
     ? {
@@ -98,6 +117,8 @@ export default async function InvoiceDetailPage({
       items={items}
       taxRates={taxRates}
       complianceStatus={serializedCompliance}
+      customerEmail={customer?.email ?? null}
+      initialDispatches={serializedDispatches}
       canWrite={ctx.permissions.includes("sales:write")}
       canPost={ctx.permissions.includes("sales:post")}
     />

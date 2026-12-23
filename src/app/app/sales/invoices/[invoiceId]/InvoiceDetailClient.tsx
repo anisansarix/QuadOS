@@ -16,6 +16,10 @@ import {
   type SalesEditorLine,
   type TaxRateOption,
 } from "@/components/sales/DocumentLineEditor";
+import {
+  InvoiceDispatchPanel,
+  type SerializedDispatch,
+} from "@/components/sales/InvoiceDispatchPanel";
 import { SalesStatusBadge } from "@/components/sales/SalesStatusBadge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -95,6 +99,8 @@ export function InvoiceDetailClient({
   items,
   taxRates,
   complianceStatus,
+  customerEmail,
+  initialDispatches,
   canWrite,
   canPost,
 }: {
@@ -104,6 +110,8 @@ export function InvoiceDetailClient({
   items: CatalogItemOption[];
   taxRates: TaxRateOption[];
   complianceStatus: SerializedComplianceStatus | null;
+  customerEmail: string | null;
+  initialDispatches: SerializedDispatch[];
   canWrite: boolean;
   canPost: boolean;
 }) {
@@ -807,6 +815,16 @@ export function InvoiceDetailClient({
           documentId={invoice.id}
           initialStatus={complianceStatus}
           canPost={canPost}
+        />
+      ) : null}
+
+      {isPosted ? (
+        <InvoiceDispatchPanel
+          invoiceId={invoice.id}
+          invoiceNumber={invoice.invoiceNumber}
+          defaultRecipientEmail={customerEmail}
+          initialDispatches={initialDispatches}
+          canSend={canWrite || canPost}
         />
       ) : null}
     </div>

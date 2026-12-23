@@ -6,3 +6,4 @@ export * from "@/modules/sales/credit-note.service";
 export * from "@/modules/sales/receipt.service";
 export * from "@/modules/sales/invoice-pdf.service";
 export * from "@/modules/sales/commercial-pdf.service";
+export * from "@/modules/sales/invoice-dispatch.service";

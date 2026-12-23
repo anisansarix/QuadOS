@@ -22,7 +22,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["pdfmake"],
+  serverExternalPackages: ["pdfmake", "pg-boss", "nodemailer"],
   async headers() {
     return [
       {

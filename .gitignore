@@ -48,6 +48,7 @@ drizzle/meta/_journal.json.bak
 *.db
 
 # Docker local data & overrides
+.quados-storage/
 docker-data/
 postgres-data/
 pgdata/

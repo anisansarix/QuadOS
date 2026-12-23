@@ -56,6 +56,8 @@ if (!authSecret || authSecret.length < 32) {
   process.exit(1);
 }
 
+const e2eStorageDir = path.join(rootDir, ".quados-storage", "e2e");
+
 const child = spawn(process.execPath, [serverEntry], {
   cwd: standaloneDir,
   stdio: "inherit",
@@ -69,6 +71,10 @@ const child = spawn(process.execPath, [serverEntry], {
     BETTER_AUTH_URL: baseUrl,
     BETTER_AUTH_SECRET: authSecret,
     TRUSTED_ORIGINS: baseUrl,
+    JOBS_IN_PROCESS: "true",
+    EMAIL_PROVIDER: "console",
+    STORAGE_PROVIDER: "local",
+    STORAGE_LOCAL_DIR: e2eStorageDir,
   },
 });
 

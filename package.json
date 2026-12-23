@@ -20,6 +20,7 @@
     "db:migrate:test": "node scripts/db/migrate.mjs test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1196.0",
     "@date-fns/tz": "^1.5.0",
     "@radix-ui/react-slot": "^1.5.4",
     "better-auth": "^1.7.31",
@@ -31,8 +32,10 @@
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
+    "nodemailer": "^11.1.0",
     "pdfmake": "^0.3.16",
     "pg": "^8.23.1",
+    "pg-boss": "^12.43.0",
     "pino": "^10.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -43,6 +46,7 @@
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "@types/pdfmake": "^0.3.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",

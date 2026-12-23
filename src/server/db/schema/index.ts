@@ -8,3 +8,4 @@ export * from "@/server/db/schema/ledger";
 export * from "@/server/db/schema/sales";
 export * from "@/server/db/schema/purchases";
 export * from "@/server/db/schema/compliance";
+export * from "@/server/db/schema/dispatches";

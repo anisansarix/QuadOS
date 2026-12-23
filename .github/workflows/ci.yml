@@ -43,6 +43,9 @@ jobs:
       DATABASE_URL: postgresql://quados_app:ci_app_ephemeral_pw@127.0.0.1:5432/quados_test
       BETTER_AUTH_SECRET: ci_ephemeral_auth_secret_min_32_chars_long_123456
       BETTER_AUTH_URL: http://127.0.0.1:3100
+      EMAIL_PROVIDER: console
+      STORAGE_PROVIDER: local
+      JOBS_IN_PROCESS: "false"
 
     steps:
       - name: Checkout repository

@@ -230,6 +230,36 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     expect(qrPdfBuf.byteLength).toBeGreaterThan(2000);
     console.log(`[E2E] Downloaded IRN-QR enriched invoice PDF: ${qrPdfBuf.byteLength} bytes`);
 
+    // 7c. Queue Invoice PDF Archiving & Email Dispatch via live in-process pg-boss worker
+    await expect(page.getByText("Email Tax Invoice PDF")).toBeVisible();
+    await page.getByLabel("Recipient Email").fill("billing@example.in");
+    await page.getByRole("button", { name: "Queue Invoice Email" }).click();
+    await expect(
+      page.getByText("Invoice PDF archiving & email dispatch queued via background worker."),
+    ).toBeVisible({ timeout: 10_000 });
+
+    // Poll until the background pg-boss worker transitions dispatch to SENT
+    const archivedPdfLink = page.getByRole("link", { name: "Archived PDF" });
+    await expect
+      .poll(
+        async () => {
+          await page.getByRole("button", { name: "Refresh Status" }).click();
+          return await archivedPdfLink.isVisible().catch(() => false);
+        },
+        { timeout: 15_000, intervals: [500, 1000, 1000, 1500] },
+      )
+      .toBe(true);
+
+    const archivedHref = await archivedPdfLink.getAttribute("href");
+    expect(archivedHref).toMatch(/^\/api\/v1\/sales\/dispatches\/[0-9a-f-]+\/pdf$/);
+    const archivedRes = await page.request.get(archivedHref!);
+    expect(archivedRes.status()).toBe(200);
+    expect(archivedRes.headers()["content-type"]).toContain("application/pdf");
+    const archivedBuf = await archivedRes.body();
+    expect(archivedBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(archivedBuf.byteLength).toBeGreaterThan(2000);
+    console.log(`[E2E] Downloaded archived dispatch PDF: ${archivedBuf.byteLength} bytes`);
+
     // 8. Record Payment Receipt with manual TDS (10800 net + 1000 TDS = 11800 gross)
     await page.getByRole("button", { name: "Record Payment Receipt" }).click();
     await page.getByLabel("Net Received (INR)").fill("10800");

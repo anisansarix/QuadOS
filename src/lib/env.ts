@@ -14,9 +14,28 @@ const envSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   BETTER_AUTH_URL: z.string().url().optional(),
   STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
-  LOCAL_STORAGE_PATH: z.string().min(1).default("./volumes/storage"),
-  EMAIL_PROVIDER: z.enum(["smtp", "resend", "ses"]).default("smtp"),
-  JOB_WORKER_ENABLED: z
+  STORAGE_LOCAL_DIR: z.string().min(1).default(".quados-storage"),
+  S3_BUCKET: z.string().min(1).optional(),
+  S3_REGION: z.string().min(1).default("auto"),
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  S3_FORCE_PATH_STYLE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  EMAIL_PROVIDER: z.enum(["console", "smtp", "resend"]).default("console"),
+  EMAIL_FROM: z.string().min(1).default("noreply@quados.local"),
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().positive().max(65535).optional(),
+  SMTP_SECURE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  JOBS_IN_PROCESS: z
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
