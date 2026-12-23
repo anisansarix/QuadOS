@@ -3,7 +3,11 @@ import { Pool } from "pg";
 
 import { env } from "@/lib/env";
 import * as schema from "@/server/db/schema";
-import { createTenantTxRunner, type AppDatabase } from "@/server/db/tenant";
+import {
+  createTenantTxRunner,
+  createUserContextTxRunner,
+  type AppDatabase,
+} from "@/server/db/tenant";
 
 let poolInstance: Pool | null = null;
 let dbInstance: AppDatabase | null = null;
@@ -35,16 +39,19 @@ export function getDb(): AppDatabase {
   return dbInstance;
 }
 
+const lazyDbProxy = new Proxy({} as AppDatabase, {
+  get(_target, prop) {
+    const db = getDb();
+    const value = db[prop as keyof AppDatabase];
+    return typeof value === "function" ? value.bind(db) : value;
+  },
+});
+
 /** Convenience runner bound to the runtime `quados_app` database pool. */
-export const withTenantTx = createTenantTxRunner(
-  new Proxy({} as AppDatabase, {
-    get(_target, prop) {
-      const db = getDb();
-      const value = db[prop as keyof AppDatabase];
-      return typeof value === "function" ? value.bind(db) : value;
-    },
-  }),
-);
+export const withTenantTx = createTenantTxRunner(lazyDbProxy);
+
+/** Pre-tenant user-context runner strictly for listing a user's memberships/organizations. */
+export const withUserContextTx = createUserContextTxRunner(lazyDbProxy);
 
 export async function closeDbPool(): Promise<void> {
   if (poolInstance) {

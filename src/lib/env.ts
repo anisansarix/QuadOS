@@ -11,6 +11,8 @@ const envSchema = z.object({
   DATABASE_MIGRATION_URL: z.string().min(1).optional(),
   TEST_DATABASE_URL: z.string().min(1).optional(),
   TEST_DATABASE_MIGRATION_URL: z.string().min(1).optional(),
+  BETTER_AUTH_SECRET: z.string().min(32).optional(),
+  BETTER_AUTH_URL: z.string().url().optional(),
   STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
   LOCAL_STORAGE_PATH: z.string().min(1).default("./volumes/storage"),
   EMAIL_PROVIDER: z.enum(["smtp", "resend", "ses"]).default("smtp"),

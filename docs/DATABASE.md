@@ -42,7 +42,7 @@
 ### 4.1 Auth, Tenancy & Org Hierarchy
 | Table | Key Columns & Constraints |
 | :--- | :--- |
-| **Better Auth tables** | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications` (prefixed `auth_*` to avoid collisions with ERP `gl_accounts` and isolate identity lookups from tenant `FORCE RLS`); org membership tables managed via Better Auth Drizzle adapter. |
+| **Better Auth tables** | `auth_users`, `auth_sessions` (with nullable `active_organization_id`), `auth_accounts`, `auth_verifications` — identity & sessions only; kept outside tenant `FORCE RLS` so pre-tenant login/session lookups work cleanly. QuadOS owns `organizations`, `roles`, and `organization_memberships` directly for unified `FORCE RLS` and granular ERP RBAC. |
 | **`companies`** | `id`, `organization_id`, `legal_name`, `pan` (unique per org), `base_currency` (`'INR'`), `fy_start_month` (`4`), `rounding_mode` (`'nearest_rupee'` \| `'exact_paise'`, default `'nearest_rupee'`), `inventory_enabled` (`bool`), `archived_at`. |
 | **`branches`** | `id`, `organization_id`, `company_id`, `name`, `gstin` (nullable for unregistered; unique per org when set), `state_code` (2-digit Indian GST state code), `address_json`, `is_default`, `archived_at`. |
 | **`warehouses`** | `id`, `organization_id`, `company_id`, `branch_id`, `code` (unique per company), `name`, `archived_at`. |

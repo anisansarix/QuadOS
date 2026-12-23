@@ -52,4 +52,7 @@ Adopt **Option A — Postgres-Portable Core**:
 - [PRD](../PRD.md)
 - [ADR-001: Modular Monolith & Tech Stack](./001-modular-monolith-and-tech-stack.md)
 - [ADR-003: Multi-Tenancy & Org Hierarchy](./003-multi-tenancy-and-org-hierarchy.md)
-- [Deployment Guide](../DEPLOYMENT.md) *(to be populated in Phase 1.2)*
+- [Deployment Guide](../DEPLOYMENT.md)
+
+## Addendum (2026-12-23 — Phase 3.1 Implementation Refinement)
+Better Auth (MIT) is used strictly for **identity and sessions** (`auth_users`, `auth_sessions` with `active_organization_id`, `auth_accounts`, `auth_verifications`), while QuadOS owns `organizations`, `roles`, and `organization_memberships` directly. This avoids conflicts with Better Auth's organization plugin internals and keeps all tenant business and RBAC tables under uniform PostgreSQL `FORCE ROW LEVEL SECURITY`.

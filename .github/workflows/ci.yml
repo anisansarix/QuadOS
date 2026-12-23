@@ -41,6 +41,8 @@ jobs:
       TEST_DATABASE_MIGRATION_URL: postgresql://quados_migrator:ci_migrator_ephemeral_pw@127.0.0.1:5432/quados_test
       TEST_DATABASE_URL: postgresql://quados_app:ci_app_ephemeral_pw@127.0.0.1:5432/quados_test
       DATABASE_URL: postgresql://quados_app:ci_app_ephemeral_pw@127.0.0.1:5432/quados_test
+      BETTER_AUTH_SECRET: ci_ephemeral_auth_secret_min_32_chars_long_123456
+      BETTER_AUTH_URL: http://127.0.0.1:3100
 
     steps:
       - name: Checkout repository
