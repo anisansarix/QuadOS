@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addMoney,
+  formatInrAmountInWords,
   formatInrNumber,
   multiplyMoney,
   roundToNearestRupee,
@@ -50,5 +51,15 @@ describe("money utilities (Decimal.js / NUMERIC(18,4))", () => {
     expect(formatInrNumber("1000.00")).toBe("1,000.00");
     expect(formatInrNumber("-12345678.90")).toBe("-1,23,45,678.90");
     expect(formatInrNumber("1234.5678", 4)).toBe("1,234.5678");
+  });
+
+  it("converts INR amounts to Indian words (Thousand, Lakh, Crore, Paise)", () => {
+    expect(formatInrAmountInWords("0")).toBe("Rupees Zero Only");
+    expect(formatInrAmountInWords("0.50")).toBe("Fifty Paise Only");
+    expect(formatInrAmountInWords("1000.00")).toBe("Rupees One Thousand Only");
+    expect(formatInrAmountInWords("123456.50")).toBe(
+      "Rupees One Lakh Twenty Three Thousand Four Hundred Fifty Six and Fifty Paise Only",
+    );
+    expect(formatInrAmountInWords("25000000.00")).toBe("Rupees Two Crore Fifty Lakh Only");
   });
 });

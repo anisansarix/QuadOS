@@ -81,3 +81,108 @@ function groupIndianDigits(digits: string): string {
   const groupedLeading = leading.replace(/\B(?=(\d{2})+(?!\d))/g, ",");
   return `${groupedLeading},${lastThree}`;
 }
+
+const ONES = [
+  "",
+  "One",
+  "Two",
+  "Three",
+  "Four",
+  "Five",
+  "Six",
+  "Seven",
+  "Eight",
+  "Nine",
+  "Ten",
+  "Eleven",
+  "Twelve",
+  "Thirteen",
+  "Fourteen",
+  "Fifteen",
+  "Sixteen",
+  "Seventeen",
+  "Eighteen",
+  "Nineteen",
+] as const;
+
+const TENS = [
+  "",
+  "",
+  "Twenty",
+  "Thirty",
+  "Forty",
+  "Fifty",
+  "Sixty",
+  "Seventy",
+  "Eighty",
+  "Ninety",
+] as const;
+
+function twoDigitsToWords(n: number): string {
+  if (n < 20) return ONES[n] ?? "";
+  const ten = Math.floor(n / 10);
+  const one = n % 10;
+  return one > 0 ? `${TENS[ten] ?? ""} ${ONES[one] ?? ""}` : (TENS[ten] ?? "");
+}
+
+function threeDigitsToWords(n: number): string {
+  const hundred = Math.floor(n / 100);
+  const rest = n % 100;
+  if (hundred > 0 && rest > 0) return `${ONES[hundred]} Hundred ${twoDigitsToWords(rest)}`;
+  if (hundred > 0) return `${ONES[hundred]} Hundred`;
+  return twoDigitsToWords(rest);
+}
+
+function integerToIndianWords(numStr: string): string {
+  const n = BigInt(numStr);
+  if (n === 0n) return "Zero";
+
+  const crore = n / 10_000_000n;
+  const lakh = (n % 10_000_000n) / 100_000n;
+  const thousand = (n % 100_000n) / 1_000n;
+  const rest = Number(n % 1_000n);
+
+  const parts: string[] = [];
+  if (crore > 0n) {
+    parts.push(`${integerToIndianWords(crore.toString())} Crore`);
+  }
+  if (lakh > 0n) {
+    parts.push(`${twoDigitsToWords(Number(lakh))} Lakh`);
+  }
+  if (thousand > 0n) {
+    parts.push(`${twoDigitsToWords(Number(thousand))} Thousand`);
+  }
+  if (rest > 0) {
+    parts.push(threeDigitsToWords(rest));
+  }
+
+  return parts.join(" ");
+}
+
+/**
+ * Convert an INR amount into Indian numbering words (Thousand, Lakh, Crore)
+ * using exact Decimal.js rounding to 2 decimal places (paise).
+ */
+export function formatInrAmountInWords(value: MoneyInput): string {
+  const rounded = toDecimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const isNegative = rounded.isNegative();
+  const absFixed = rounded.abs().toFixed(2);
+  const parts = absFixed.split(".");
+  const rupeesStr = parts[0] ?? "0";
+  const paiseNum = Number(parts[1] ?? "0");
+
+  const rupeesWords = integerToIndianWords(rupeesStr);
+  const paiseWords = paiseNum > 0 ? twoDigitsToWords(paiseNum) : "";
+  const prefix = isNegative ? "Minus " : "";
+
+  if (rupeesStr === "0" && paiseNum === 0) {
+    return "Rupees Zero Only";
+  }
+  if (rupeesStr === "0" && paiseNum > 0) {
+    return `${prefix}${paiseWords} Paise Only`;
+  }
+  if (paiseNum > 0) {
+    return `${prefix}Rupees ${rupeesWords} and ${paiseWords} Paise Only`;
+  }
+  return `${prefix}Rupees ${rupeesWords} Only`;
+}

@@ -1,5 +1,10 @@
 import { and, asc, eq } from "drizzle-orm";
 
+import {
+  companyPdfSettingsSchema,
+  mergeCompanyPdfSettings,
+  type CompanyPdfSettings,
+} from "@/lib/pdf-settings";
 import type { CreateCompanyInput, UpdateCompanyInput } from "@/modules/platform/schemas";
 import { recordAuditLog } from "@/server/audit";
 import { seedCompanyDefaults } from "@/server/finance/seed";
@@ -126,5 +131,70 @@ export async function updateCompanySettings(
     });
 
     return updated!;
+  });
+}
+
+export async function getCompanyPdfSettings(
+  ctx: TenantContext,
+  companyId: string,
+): Promise<CompanyPdfSettings> {
+  authorize(ctx, "company:read");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [company] = await tx
+      .select({ pdfSettings: companies.pdfSettings })
+      .from(companies)
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)))
+      .limit(1);
+
+    if (!company) {
+      throw new NotFoundError("Company not found");
+    }
+    return mergeCompanyPdfSettings(company.pdfSettings);
+  });
+}
+
+export async function updateCompanyPdfSettings(
+  ctx: TenantContext,
+  companyId: string,
+  input: unknown,
+  requestId?: string,
+): Promise<CompanyPdfSettings> {
+  authorize(ctx, "company:update");
+  const parsed = companyPdfSettingsSchema.parse(input);
+
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [existing] = await tx
+      .select({ id: companies.id })
+      .from(companies)
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new NotFoundError("Company not found");
+    }
+
+    await tx
+      .update(companies)
+      .set({
+        pdfSettings: parsed,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)));
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "company.pdf_settings_updated",
+      entityType: "company",
+      entityId: companyId,
+      requestId,
+      metadata: {
+        accentColor: parsed.accentColor,
+        showUpiQr: parsed.showUpiQr,
+        hasLogo: Boolean(parsed.logoDataUrl),
+      },
+    });
+
+    return parsed;
   });
 }

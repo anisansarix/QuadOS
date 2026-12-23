@@ -52,4 +52,13 @@ test.describe("QuadOS Phase 2.3 standalone smoke suite", () => {
     expect(headers["x-frame-options"]).toBe("DENY");
     expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   });
+
+  test("5. GET /api/v1/sales/invoices/:id/pdf rejects unauthenticated access with 401", async ({
+    request,
+  }) => {
+    const response = await request.get(
+      "/api/v1/sales/invoices/00000000-0000-4000-8000-000000000000/pdf",
+    );
+    expect(response.status()).toBe(401);
+  });
 });
