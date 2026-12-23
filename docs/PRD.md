@@ -136,10 +136,12 @@ The following are deliberately excluded from MVP to protect delivery focus and c
 - **Cloud SaaS:** Multi-tenant Next.js app + managed PostgreSQL 16+ + Cloudflare R2 object storage + Resend/AWS SES email provider + `pg-boss` worker.
 - **Self-Hosted Docker:** Lightweight 2-container minimum footprint (`app` + `postgres:16+`) using local filesystem volume (or optional S3-compatible endpoint like MinIO) and SMTP email adapter. No Redis required at MVP.
 
-## 10. Open Product Questions
+## 10. Resolved Product Decisions (MVP Defaults)
 
-1. **Rounding policy default:** Confirm whether GST Tax Invoices default to nearest-rupee rounding on grand total (with a Rounding Adjustment ledger line) or exact paise (2 decimal places), and whether it is configurable per Company.
-2. **Invoice PDF templates:** Define how many layout variants are required at MVP (e.g., 1 standard GST Tax Invoice layout supporting both Goods and Services columns dynamically).
-3. **Opening balances cutover:** Define exact CSV import/manual entry UX for bringing existing customers' opening receivables, payables, and warehouse stock quantities into QuadOS at onboarding.
-4. **TDS scope at MVP:** Confirm whether MVP only stores optional TDS section metadata on `SERVICE` items/vendors or also displays an advisory deduction calculation on Purchase Bills/Payments.
-5. **Credit/Debit Note stock return:** Confirm whether returning physical goods via Credit Note requires a separate Warehouse Return receipt or posts stock reversal immediately on Credit Note posting.
+All five MVP open questions were resolved by the Product Owner on **2026-12-23**:
+
+1. **Grand-total rounding policy (Resolved):** Configurable per Company, defaulting to **Nearest Rupee** (`round_off` posted to a dedicated `Rounding Adjustment` GL account). Line items and individual GST tax components remain exact at `NUMERIC(18,4)`.
+2. **Invoice PDF layout (Resolved):** **1 unified GST Tax Invoice template** that adapts columns dynamically for `GOODS` (HSN, Qty, Unit), `SERVICE` (SAC), or mixed invoices.
+3. **Opening balances cutover (Resolved):** **Manual Opening Balance entry vouchers** (Opening GL/AR/AP + Opening Stock) at MVP. CSV import is deferred to v1.1.
+4. **TDS scope at MVP (Resolved):** Store TDS section metadata on `SERVICE` items/vendors **plus** support an optional **manual TDS deduction line** on Purchase Bills and Payment Receipts/Payments Made (posting to `TDS Receivable` / `TDS Payable` GL accounts so Indian B2B agency/service AR & AP ledgers reconcile cleanly). Statutory TDS filing and 26Q generation remain out of scope and require CA review.
+5. **Credit Note stock return (Resolved):** Explicit `restock_items` boolean on Credit Notes (default `false`). When `true` for tracked `GOODS`, posting the Credit Note atomically creates the stock-in reversal in the target warehouse. When `false` (price adjustment, discount, or service), no stock ledger movement occurs.
