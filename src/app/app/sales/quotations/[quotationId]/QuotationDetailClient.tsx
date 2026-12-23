@@ -1,5 +1,6 @@
 "use client";
 
+import { Download, FileText } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -149,55 +150,69 @@ export function QuotationDetailClient({
           </p>
         </div>
 
-        {canWrite ? (
-          <div className="flex flex-wrap gap-2">
-            {quotation.status === "DRAFT" ? (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <a
+              href={`/api/v1/sales/quotations/${quotation.id}/pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              Preview PDF
+            </a>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href={`/api/v1/sales/quotations/${quotation.id}/pdf?download=1`}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download PDF
+            </a>
+          </Button>
+          {canWrite && quotation.status === "DRAFT" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => updateStatus("SENT")}
+            >
+              Mark Sent
+            </Button>
+          ) : null}
+          {canWrite && (quotation.status === "DRAFT" || quotation.status === "SENT") ? (
+            <>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                onClick={() => updateStatus("SENT")}
+                onClick={() => updateStatus("ACCEPTED")}
               >
-                Mark Sent
+                Mark Accepted
               </Button>
-            ) : null}
-            {quotation.status === "DRAFT" || quotation.status === "SENT" ? (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => updateStatus("ACCEPTED")}
-                >
-                  Mark Accepted
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => updateStatus("REJECTED")}
-                >
-                  Reject
-                </Button>
-              </>
-            ) : null}
-            {canConvert ? (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => handleConvert("sales_order")}
-                >
-                  Convert to Sales Order
-                </Button>
-                <Button size="sm" disabled={busy} onClick={() => handleConvert("sales_invoice")}>
-                  Convert to Tax Invoice
-                </Button>
-              </>
-            ) : null}
-          </div>
-        ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => updateStatus("REJECTED")}
+              >
+                Reject
+              </Button>
+            </>
+          ) : null}
+          {canConvert ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => handleConvert("sales_order")}
+              >
+                Convert to Sales Order
+              </Button>
+              <Button size="sm" disabled={busy} onClick={() => handleConvert("sales_invoice")}>
+                Convert to Tax Invoice
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}

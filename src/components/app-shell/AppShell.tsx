@@ -158,6 +158,18 @@ export function AppShell({
   const reportItems = [
     { href: "/app/reports", label: "Reports Hub", icon: BarChart3, show: canReadReports },
     {
+      href: "/app/reports/profit-and-loss",
+      label: "Profit & Loss",
+      icon: BarChart3,
+      show: canReadReports,
+    },
+    {
+      href: "/app/reports/balance-sheet",
+      label: "Balance Sheet",
+      icon: Landmark,
+      show: canReadReports,
+    },
+    {
       href: "/app/reports/trial-balance",
       label: "Trial Balance",
       icon: Scale,

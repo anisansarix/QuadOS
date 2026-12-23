@@ -31,8 +31,18 @@ export default async function ReportsHubPage() {
         <Badge variant="outline">{fyLabel}</Badge>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
+          {
+            href: "/app/reports/profit-and-loss",
+            title: "Profit & Loss Statement",
+            desc: "Operating Revenue, Direct Expenses, Gross Profit, Operating Expenses & Net Profit with CSV export.",
+          },
+          {
+            href: "/app/reports/balance-sheet",
+            title: "Balance Sheet",
+            desc: "Indian FY-aware Assets, Liabilities & Equity splitting Prior Periods Earnings and Current FY Net Profit.",
+          },
           {
             href: "/app/reports/trial-balance",
             title: "Trial Balance & GL Ledger",

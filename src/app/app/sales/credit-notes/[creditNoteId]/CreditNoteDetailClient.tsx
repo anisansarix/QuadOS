@@ -1,5 +1,6 @@
 "use client";
 
+import { Download, FileText } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -124,11 +125,29 @@ export function CreditNoteDetailClient({
           </p>
         </div>
 
-        {creditNote.status === "DRAFT" && canPost ? (
-          <Button size="sm" disabled={busy} onClick={handlePost}>
-            {busy ? "Posting…" : "Post Credit Note"}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <a
+              href={`/api/v1/sales/credit-notes/${creditNote.id}/pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              Preview PDF
+            </a>
           </Button>
-        ) : null}
+          <Button asChild variant="outline" size="sm">
+            <a href={`/api/v1/sales/credit-notes/${creditNote.id}/pdf?download=1`}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download PDF
+            </a>
+          </Button>
+          {creditNote.status === "DRAFT" && canPost ? (
+            <Button size="sm" disabled={busy} onClick={handlePost}>
+              {busy ? "Posting…" : "Post Credit Note"}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}

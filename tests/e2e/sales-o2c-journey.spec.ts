@@ -113,6 +113,18 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     await expect(page.getByText("₹11,800.00").first()).toBeVisible();
     await page.getByRole("button", { name: "Save Quotation" }).click();
     await expect(page).toHaveURL(/\/app\/sales\/quotations\/[0-9a-f-]+$/, { timeout: 15_000 });
+    const quotationId = page.url().split("/").pop()!;
+
+    // Verify authenticated Quotation %PDF- download
+    const qPdfRes = await page.request.get(
+      `/api/v1/sales/quotations/${quotationId}/pdf?download=1`,
+    );
+    expect(qPdfRes.status()).toBe(200);
+    expect(qPdfRes.headers()["content-type"]).toContain("application/pdf");
+    const qPdfBuf = await qPdfRes.body();
+    expect(qPdfBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(qPdfBuf.byteLength).toBeGreaterThan(2000);
+    console.log(`[E2E] Downloaded Quotation PDF: ${qPdfBuf.byteLength} bytes`);
 
     // 5. Accept Quotation -> Convert to Sales Order -> Confirm -> Convert to Tax Invoice
     await page.getByRole("button", { name: "Mark Accepted" }).click();
@@ -172,6 +184,18 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     await page.getByRole("button", { name: "Post Credit Note" }).click();
     await expect(page.getByText(/Credit Note posted as/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("POSTED", { exact: true })).toBeVisible();
+    const creditNoteId = page.url().split("/").pop()!;
+
+    // Verify authenticated Credit Note %PDF- download
+    const cnPdfRes = await page.request.get(
+      `/api/v1/sales/credit-notes/${creditNoteId}/pdf?download=1`,
+    );
+    expect(cnPdfRes.status()).toBe(200);
+    expect(cnPdfRes.headers()["content-type"]).toContain("application/pdf");
+    const cnPdfBuf = await cnPdfRes.body();
+    expect(cnPdfBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(cnPdfBuf.byteLength).toBeGreaterThan(2000);
+    console.log(`[E2E] Downloaded Credit Note PDF: ${cnPdfBuf.byteLength} bytes`);
 
     // Check Receipts & Credit Notes registers render cleanly
     await nav.getByRole("link", { name: "Receipts" }).click();

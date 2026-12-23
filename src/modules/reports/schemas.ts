@@ -37,7 +37,13 @@ export const stockLedgerQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });
 
+export const balanceSheetQuerySchema = z.object({
+  companyId: z.string().uuid(),
+  asOfDate: isoDateSchema,
+});
+
 export type DateRangeReportQuery = z.infer<typeof dateRangeReportQuerySchema>;
+export type BalanceSheetQuery = z.infer<typeof balanceSheetQuerySchema>;
 export type GlLedgerQuery = z.infer<typeof glLedgerQuerySchema>;
 export type PartyLedgerQuery = z.infer<typeof partyLedgerQuerySchema>;
 export type PartyAgingQuery = z.infer<typeof partyAgingQuerySchema>;

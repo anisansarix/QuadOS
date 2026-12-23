@@ -1,0 +1,42 @@
+import { NextResponse } from "next/server";
+
+import { balanceSheetQuerySchema, formatBalanceSheetCsv, getBalanceSheet } from "@/modules/reports";
+import { requireTenantContext } from "@/server/auth/context";
+import { getRequestId, handleApiError } from "@/server/http/api";
+import { ValidationError } from "@/server/http/errors";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const requestId = getRequestId(request);
+  try {
+    const ctx = await requireTenantContext({ headers: request.headers });
+    const url = new URL(request.url);
+    const parsed = balanceSheetQuerySchema.safeParse({
+      companyId: url.searchParams.get("companyId"),
+      asOfDate: url.searchParams.get("asOfDate"),
+    });
+    if (!parsed.success) {
+      throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    }
+    const report = await getBalanceSheet(ctx, parsed.data);
+
+    if (url.searchParams.get("format") === "csv") {
+      const csv = formatBalanceSheetCsv(report);
+      const filename = `balance-sheet-as-of-${parsed.data.asOfDate}.csv`;
+      return new Response(csv, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    return NextResponse.json({ data: report, requestId });
+  } catch (err) {
+    return handleApiError(err, requestId);
+  }
+}

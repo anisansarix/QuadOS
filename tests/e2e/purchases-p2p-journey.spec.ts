@@ -89,6 +89,16 @@ test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", 
     await expect(page.getByText("₹11,800.00").first()).toBeVisible();
     await page.getByRole("button", { name: "Save Purchase Order" }).click();
     await expect(page).toHaveURL(/\/app\/purchases\/orders\/[0-9a-f-]+$/, { timeout: 15_000 });
+    const poId = page.url().split("/").pop()!;
+
+    // Verify authenticated Purchase Order %PDF- download
+    const poPdfRes = await page.request.get(`/api/v1/purchases/orders/${poId}/pdf?download=1`);
+    expect(poPdfRes.status()).toBe(200);
+    expect(poPdfRes.headers()["content-type"]).toContain("application/pdf");
+    const poPdfBuf = await poPdfRes.body();
+    expect(poPdfBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(poPdfBuf.byteLength).toBeGreaterThan(2000);
+    console.log(`[E2E] Downloaded Purchase Order PDF: ${poPdfBuf.byteLength} bytes`);
 
     await page.getByRole("button", { name: "Confirm Order" }).click();
     await expect(page.getByText("CONFIRMED", { exact: true })).toBeVisible({ timeout: 10_000 });

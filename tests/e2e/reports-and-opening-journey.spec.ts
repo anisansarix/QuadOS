@@ -164,6 +164,34 @@ test.describe("QuadOS Phase 4.4b Opening Balances & Reports E2E journey (quados_
     expect(csvText).toContain(customerGstin);
     console.log(`[E2E] Downloaded GST Sales CSV: ${csvText.length} bytes`);
 
+    // 9. Profit & Loss & Balance Sheet -> Balanced badge & authenticated CSV downloads
+    await nav.getByRole("link", { name: "Profit & Loss" }).click();
+    await expect(page).toHaveURL(/\/app\/reports\/profit-and-loss/);
+    await expect(page.getByText("₹600.00").first()).toBeVisible();
+    await expect(page.getByText("₹400.00").first()).toBeVisible();
+    const pnlCsvHref = await page
+      .getByRole("link", { name: "Download P&L CSV" })
+      .getAttribute("href");
+    const pnlCsvRes = await page.request.get(pnlCsvHref!);
+    expect(pnlCsvRes.status()).toBe(200);
+    expect(pnlCsvRes.headers()["content-type"]).toContain("text/csv");
+    const pnlCsvText = await pnlCsvRes.text();
+    expect(pnlCsvText).toContain("Gross Profit");
+    console.log(`[E2E] Downloaded P&L CSV: ${pnlCsvText.length} bytes`);
+
+    await nav.getByRole("link", { name: "Balance Sheet" }).click();
+    await expect(page).toHaveURL(/\/app\/reports\/balance-sheet/);
+    await expect(page.getByText("Balanced", { exact: true })).toBeVisible();
+    const bsCsvHref = await page
+      .getByRole("link", { name: "Download Balance Sheet CSV" })
+      .getAttribute("href");
+    const bsCsvRes = await page.request.get(bsCsvHref!);
+    expect(bsCsvRes.status()).toBe(200);
+    expect(bsCsvRes.headers()["content-type"]).toContain("text/csv");
+    const bsCsvText = await bsCsvRes.text();
+    expect(bsCsvText).toContain("Total Assets");
+    console.log(`[E2E] Downloaded Balance Sheet CSV: ${bsCsvText.length} bytes`);
+
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
