@@ -1,0 +1,48 @@
+import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { AppShell } from "@/components/app-shell/AppShell";
+import { listCompanies, listUserOrganizations } from "@/modules/platform";
+import { getServerSession, requireTenantContext } from "@/server/auth/context";
+
+export const dynamic = "force-dynamic";
+
+export default async function AppLayout({ children }: { children: ReactNode }) {
+  const session = await getServerSession();
+  if (!session) {
+    redirect("/sign-in");
+  }
+
+  const organizations = await listUserOrganizations(session.user.id);
+  if (organizations.length === 0) {
+    redirect("/onboarding");
+  }
+
+  const activeOrg = session.activeOrganizationId
+    ? organizations.find((o) => o.organizationId === session.activeOrganizationId)
+    : undefined;
+
+  if (!activeOrg) {
+    redirect("/select-org");
+  }
+
+  const ctx = await requireTenantContext({ organizationId: activeOrg.organizationId });
+  const companies = await listCompanies(ctx);
+  const hasInventoryModule = companies.some((c) => c.moduleFlags?.inventory === true);
+  const canReadMembers = ctx.permissions.includes("member:read");
+  const canReadAudit = ctx.permissions.includes("audit:read");
+
+  return (
+    <AppShell
+      user={{ name: ctx.user.name, email: ctx.user.email }}
+      roleName={ctx.role.name}
+      activeOrganizationId={ctx.organizationId}
+      organizations={organizations}
+      hasInventoryModule={hasInventoryModule}
+      canReadMembers={canReadMembers}
+      canReadAudit={canReadAudit}
+    >
+      {children}
+    </AppShell>
+  );
+}

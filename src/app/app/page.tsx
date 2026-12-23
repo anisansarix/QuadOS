@@ -1,0 +1,145 @@
+import Link from "next/link";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getIndianStateName } from "@/lib/india";
+import { getIndianFinancialYearLabel } from "@/lib/time";
+import {
+  listBranches,
+  listCompanies,
+  listMembersAndRoles,
+  listUserOrganizations,
+  listWarehouses,
+} from "@/modules/platform";
+import { redirect } from "next/navigation";
+
+import { getServerSession, requireTenantContext } from "@/server/auth/context";
+
+export const dynamic = "force-dynamic";
+
+export default async function AppOverviewPage() {
+  const session = await getServerSession();
+  if (!session) {
+    redirect("/sign-in");
+  }
+  if (!session.activeOrganizationId) {
+    redirect("/select-org");
+  }
+  const ctx = await requireTenantContext();
+  const [orgs, companies, branches, warehouses] = await Promise.all([
+    listUserOrganizations(ctx.user.id),
+    listCompanies(ctx),
+    listBranches(ctx),
+    listWarehouses(ctx),
+  ]);
+
+  const activeOrg = orgs.find((o) => o.organizationId === ctx.organizationId);
+  const primaryCompany = companies[0];
+  const defaultBranch = branches.find((b) => b.isDefault) ?? branches[0];
+  const fyLabel = getIndianFinancialYearLabel(new Date());
+
+  let memberCount: number | null = null;
+  if (ctx.permissions.includes("member:read")) {
+    const memberData = await listMembersAndRoles(ctx);
+    memberCount = memberData.members.length;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            {activeOrg?.name ?? "Workspace Overview"}
+          </h1>
+          <p className="text-sm text-neutral-600">
+            {primaryCompany?.legalName ?? "No company configured"}
+            {primaryCompany?.pan ? ` • PAN ${primaryCompany.pan}` : ""} • Current Indian FY:{" "}
+            <span className="font-medium text-neutral-900">{fyLabel}</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {primaryCompany?.moduleFlags?.inventory ? (
+            <Badge variant="success">Trading / Inventory</Badge>
+          ) : null}
+          {primaryCompany?.moduleFlags?.services ? (
+            <Badge variant="default">Services / Agencies</Badge>
+          ) : null}
+          <Badge variant="outline">{fyLabel}</Badge>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Companies</CardDescription>
+            <CardTitle className="text-2xl">{companies.length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Branches &amp; GSTINs</CardDescription>
+            <CardTitle className="text-2xl">{branches.length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Warehouses</CardDescription>
+            <CardTitle className="text-2xl">{warehouses.length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription>Members</CardDescription>
+            <CardTitle className="text-2xl">{memberCount ?? "—"}</CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Default Branch Registration</CardTitle>
+          <CardDescription>Primary GSTIN and Place of Supply origin.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 text-sm">
+            <p className="font-medium text-neutral-950">
+              {defaultBranch ? `${defaultBranch.name} (${defaultBranch.code})` : "Not configured"}
+            </p>
+            {defaultBranch ? (
+              <p className="text-neutral-600">
+                State: {defaultBranch.stateCode} —{" "}
+                {getIndianStateName(defaultBranch.stateCode) ?? "Unknown"}
+                {defaultBranch.gstin ? ` • GSTIN ${defaultBranch.gstin}` : " • Unregistered"}
+              </p>
+            ) : null}
+          </div>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/settings/branches">Manage Branches</Link>
+          </Button>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
+          Coming in Phase 4
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { title: "Masters", desc: "Parties, unified Goods/Services catalog, and GST rules." },
+            { title: "GST Invoicing", desc: "Quotations, Tax Invoices, Receipts, Credit Notes." },
+            { title: "Purchasing", desc: "Purchase Orders, Bills, Payments, Debit Notes, TDS." },
+            { title: "Stock Ledger", desc: "Append-only weighted-average multi-warehouse ledger." },
+          ].map((item) => (
+            <Card key={item.title} className="bg-neutral-50/70">
+              <CardHeader>
+                <CardTitle className="text-sm">{item.title}</CardTitle>
+                <CardDescription className="text-xs">{item.desc}</CardDescription>
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -20,6 +20,15 @@ function getAuthBaseUrl(): string {
   return process.env.BETTER_AUTH_URL ?? process.env.APP_URL ?? "http://127.0.0.1:3000";
 }
 
+function getTrustedOrigins(): string[] {
+  const baseUrl = getAuthBaseUrl();
+  const configured = (process.env.TRUSTED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  return Array.from(new Set([baseUrl, ...configured]));
+}
+
 export function createAuth(database = getDb()) {
   const secret = getAuthSecret();
   if (!secret || secret.length < 32) {
@@ -29,6 +38,7 @@ export function createAuth(database = getDb()) {
   return betterAuth({
     secret,
     baseURL: getAuthBaseUrl(),
+    trustedOrigins: getTrustedOrigins(),
     database: drizzleAdapter(database, {
       provider: "pg",
       schema: authSchema,

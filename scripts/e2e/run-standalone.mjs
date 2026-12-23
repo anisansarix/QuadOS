@@ -49,6 +49,12 @@ try {
 
 const host = process.env.E2E_HOST ?? "127.0.0.1";
 const port = process.env.E2E_PORT ?? "3100";
+const baseUrl = `http://${host}:${port}`;
+const authSecret = process.env.BETTER_AUTH_SECRET;
+if (!authSecret || authSecret.length < 32) {
+  console.error("Missing BETTER_AUTH_SECRET (min 32 chars) in .env.test.local or CI environment.");
+  process.exit(1);
+}
 
 const child = spawn(process.execPath, [serverEntry], {
   cwd: standaloneDir,
@@ -59,6 +65,10 @@ const child = spawn(process.execPath, [serverEntry], {
     HOSTNAME: host,
     PORT: port,
     DATABASE_URL: testDbUrl,
+    APP_URL: baseUrl,
+    BETTER_AUTH_URL: baseUrl,
+    BETTER_AUTH_SECRET: authSecret,
+    TRUSTED_ORIGINS: baseUrl,
   },
 });
 
