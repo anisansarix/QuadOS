@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BarChart3,
   BookOpen,
   Building2,
   ClipboardList,
@@ -10,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   GitBranch,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -18,6 +20,7 @@ import {
   Percent,
   Plus,
   ReceiptIndianRupee,
+  Scale,
   ShoppingBag,
   UserSquare2,
   Users,
@@ -55,6 +58,7 @@ export interface AppShellProps {
   canReadAccounting: boolean;
   canReadSales: boolean;
   canReadPurchases: boolean;
+  canReadReports: boolean;
   canReadCompany: boolean;
 }
 
@@ -72,6 +76,7 @@ export function AppShell({
   canReadAccounting,
   canReadSales,
   canReadPurchases,
+  canReadReports,
   canReadCompany,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -141,6 +146,43 @@ export function AppShell({
     },
   ].filter((item) => item.show);
 
+  const accountingItems = [
+    {
+      href: "/app/accounting/opening-balances",
+      label: "Opening Balances",
+      icon: Landmark,
+      show: canReadAccounting,
+    },
+  ].filter((item) => item.show);
+
+  const reportItems = [
+    { href: "/app/reports", label: "Reports Hub", icon: BarChart3, show: canReadReports },
+    {
+      href: "/app/reports/trial-balance",
+      label: "Trial Balance",
+      icon: Scale,
+      show: canReadReports,
+    },
+    {
+      href: "/app/reports/parties",
+      label: "Party Ledger & Aging",
+      icon: Users,
+      show: canReadReports,
+    },
+    {
+      href: "/app/reports/gst",
+      label: "GST & TDS Registers",
+      icon: FileSpreadsheet,
+      show: canReadReports,
+    },
+    {
+      href: "/app/reports/stock",
+      label: "Stock Summary & Ledger",
+      icon: Package,
+      show: canReadReports && hasInventoryModule,
+    },
+  ].filter((item) => item.show);
+
   const settingsItems = [
     { href: "/app/settings/company", label: "Company Settings", icon: Building2, show: true },
     {
@@ -190,7 +232,10 @@ export function AppShell({
 
   function renderNavLink(item: { href: string; label: string; icon: typeof LayoutDashboard }) {
     const Icon = item.icon;
-    const active = item.href === "/app" ? pathname === "/app" : pathname.startsWith(item.href);
+    const active =
+      item.href === "/app" || item.href === "/app/reports"
+        ? pathname === item.href
+        : pathname.startsWith(item.href);
     return (
       <Link
         key={item.href}
@@ -276,6 +321,24 @@ export function AppShell({
               Purchases
             </p>
             {purchasesItems.map(renderNavLink)}
+          </div>
+        ) : null}
+
+        {accountingItems.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <p className="px-3 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+              Accounting
+            </p>
+            {accountingItems.map(renderNavLink)}
+          </div>
+        ) : null}
+
+        {reportItems.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <p className="px-3 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+              Reports
+            </p>
+            {reportItems.map(renderNavLink)}
           </div>
         ) : null}
 

@@ -249,17 +249,45 @@ export default async function AppOverviewPage() {
 
       <div className="space-y-3">
         <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
-          Coming Next in Phase 4
+          Accounting &amp; Reports (Active)
         </h2>
-        <div className="grid gap-4 sm:grid-cols-1">
-          <Card className="bg-neutral-50/70">
-            <CardHeader>
-              <CardTitle className="text-sm">Opening Balances &amp; Reports (Phase 4.4)</CardTitle>
-              <CardDescription className="text-xs">
-                Cutover vouchers, Party Ledger, AR/AP Aging, GST Registers &amp; Stock Summary.
-              </CardDescription>
-            </CardHeader>
-          </Card>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            {
+              href: "/app/accounting/opening-balances",
+              title: "Opening Balances",
+              desc: "Manual GL/AR/AP cutover & opening stock (OB sequence).",
+            },
+            {
+              href: "/app/reports/trial-balance",
+              title: "Trial Balance",
+              desc: "Opening, period & closing Dr/Cr with GL ledger drill-down.",
+            },
+            {
+              href: "/app/reports/parties",
+              title: "Party Ledger & Aging",
+              desc: "AR/AP aging buckets and chronological party statements.",
+            },
+            {
+              href: "/app/reports/gst",
+              title: "GST & TDS Registers",
+              desc: "GSTR-1/3B data export CSVs, HSN summary & TDS totals.",
+            },
+            {
+              href: "/app/reports/stock",
+              title: "Stock Summary & Ledger",
+              desc: "Weighted-average valuation & append-only movements.",
+            },
+          ].map((item) => (
+            <Link key={item.href} href={item.href} className="block">
+              <Card className="h-full transition-colors hover:border-neutral-400">
+                <CardHeader>
+                  <CardTitle className="text-sm">{item.title}</CardTitle>
+                  <CardDescription className="text-xs">{item.desc}</CardDescription>
+                </CardHeader>
+              </Card>
+            </Link>
+          ))}
         </div>
       </div>
     </div>
