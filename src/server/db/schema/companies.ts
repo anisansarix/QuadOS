@@ -36,6 +36,10 @@ export const companies = pgTable(
       .$type<CompanyModuleFlags>()
       .notNull()
       .default(sql`'{"inventory":true,"services":true}'::jsonb`),
+    pdfSettings: jsonb("pdf_settings")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

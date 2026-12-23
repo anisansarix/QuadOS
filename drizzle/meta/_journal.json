@@ -50,6 +50,20 @@
       "when": 1798043825521,
       "tag": "0006_enable_rls_masters_and_finance",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798044458691,
+      "tag": "0007_add_ledger_and_sales_o2c",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798044460117,
+      "tag": "0008_enable_rls_ledger_and_sales",
+      "breakpoints": true
     }
   ]
 }
