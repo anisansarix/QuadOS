@@ -5,6 +5,8 @@ import type { HsnSummaryRow } from "@/lib/gst";
 import { getIndianStateName } from "@/lib/india";
 import { formatInrAmountInWords, formatInrNumber, toDecimal } from "@/lib/money";
 import { mergeCompanyPdfSettings, type CompanyPdfSettings } from "@/lib/pdf-settings";
+import { toIstDate } from "@/lib/time";
+import type { PdfComplianceOverlay } from "@/server/pdf/gst-invoice.template";
 
 export interface CommercialPdfLine {
   lineNumber: number;
@@ -92,6 +94,15 @@ export interface CreditNotePdfData {
     hsnSummary: HsnSummaryRow[];
   };
   lines: CommercialPdfLine[];
+  compliance?: PdfComplianceOverlay | null;
+}
+
+function fmtIstDateTime(iso: string): string {
+  try {
+    return `${format(toIstDate(iso), "dd-MMM-yyyy HH:mm")} IST`;
+  } catch {
+    return iso;
+  }
 }
 
 export interface PurchaseOrderPdfData {
@@ -543,6 +554,22 @@ export function buildCreditNoteDocDefinition(
         ["Original Invoice #", data.originalInvoice.invoiceNumber ?? "—"],
         ["Original Invoice Date", fmtDate(data.originalInvoice.invoiceDate)],
         ["Restock Items", data.creditNote.restockItems ? "Yes" : "No"],
+        ...(data.compliance?.ewayBill?.ewayBillNumber
+          ? [
+              ["E-Way Bill #", data.compliance.ewayBill.ewayBillNumber] as [string, string],
+              ...(data.compliance.ewayBill.validUntil
+                ? [
+                    ["EWB Valid Until", fmtIstDateTime(data.compliance.ewayBill.validUntil)] as [
+                      string,
+                      string,
+                    ],
+                  ]
+                : []),
+              ...(data.compliance.ewayBill.vehicleNumber
+                ? [["Vehicle #", data.compliance.ewayBill.vehicleNumber] as [string, string]]
+                : []),
+            ]
+          : []),
       ],
       settings,
     ),
@@ -560,6 +587,67 @@ export function buildCreditNoteDocDefinition(
       ],
       margin: [0, 0, 0, 8],
     },
+    ...(!isDraft && data.compliance?.einvoice
+      ? [
+          {
+            table: {
+              widths: ["*", 92],
+              body: [
+                [
+                  {
+                    stack: [
+                      {
+                        text: "E-INVOICE (IRN) ACKNOWLEDGEMENT",
+                        fontSize: 7,
+                        bold: true,
+                        color: settings.accentColor,
+                      },
+                      {
+                        text: `IRN: ${data.compliance.einvoice.irn}`,
+                        fontSize: 7,
+                        bold: true,
+                        color: "#0F172A",
+                        margin: [0, 2, 0, 1],
+                      },
+                      {
+                        text: `Ack No.: ${data.compliance.einvoice.ackNumber}   |   Ack Date: ${fmtIstDateTime(data.compliance.einvoice.ackDate)}`,
+                        fontSize: 7.5,
+                        color: "#334155",
+                      },
+                    ],
+                    margin: [6, 5, 6, 5],
+                    border: [true, true, false, true],
+                  },
+                  {
+                    stack: [
+                      {
+                        qr: data.compliance.einvoice.signedQrCode,
+                        fit: 78,
+                        alignment: "center",
+                      },
+                      {
+                        text: "Signed IRP QR",
+                        fontSize: 6.5,
+                        color: "#475569",
+                        alignment: "center",
+                        margin: [0, 2, 0, 0],
+                      },
+                    ],
+                    margin: [4, 4, 4, 4],
+                    border: [false, true, true, true],
+                  },
+                ],
+              ],
+            },
+            layout: {
+              hLineColor: () => "#CBD5E1",
+              vLineColor: () => "#CBD5E1",
+              fillColor: () => "#F8FAFC",
+            },
+            margin: [0, 0, 0, 8],
+          } as Content,
+        ]
+      : []),
     {
       columns: [
         {

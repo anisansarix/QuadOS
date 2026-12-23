@@ -5,6 +5,21 @@ import type { HsnSummaryRow } from "@/lib/gst";
 import { getIndianStateName } from "@/lib/india";
 import { formatInrAmountInWords, formatInrNumber, toDecimal } from "@/lib/money";
 import { mergeCompanyPdfSettings, type CompanyPdfSettings } from "@/lib/pdf-settings";
+import { toIstDate } from "@/lib/time";
+
+export interface PdfComplianceOverlay {
+  einvoice?: {
+    irn: string;
+    ackNumber: string;
+    ackDate: string;
+    signedQrCode: string;
+  } | null;
+  ewayBill?: {
+    ewayBillNumber: string | null;
+    validUntil: string | null;
+    vehicleNumber: string | null;
+  } | null;
+}
 
 export interface InvoicePdfLineData {
   lineNumber: number;
@@ -72,6 +87,15 @@ export interface InvoicePdfData {
     terms: string | null;
   };
   lines: InvoicePdfLineData[];
+  compliance?: PdfComplianceOverlay | null;
+}
+
+function formatIstDateTime(iso: string): string {
+  try {
+    return `${format(toIstDate(iso), "dd-MMM-yyyy HH:mm")} IST`;
+  } catch {
+    return iso;
+  }
 }
 
 function formatDateDisplay(isoDate: string): string {
@@ -371,6 +395,38 @@ export function buildGstInvoiceDocDefinition(
               alignment: "right",
               color: "#334155",
             },
+            ...(data.compliance?.ewayBill?.ewayBillNumber
+              ? [
+                  {
+                    text: `E-Way Bill #: ${data.compliance.ewayBill.ewayBillNumber}`,
+                    fontSize: 8,
+                    bold: true,
+                    alignment: "right",
+                    color: "#0F172A",
+                    margin: [0, 3, 0, 0],
+                  } as Content,
+                  ...(data.compliance.ewayBill.validUntil
+                    ? [
+                        {
+                          text: `EWB Valid Until: ${formatIstDateTime(data.compliance.ewayBill.validUntil)}`,
+                          fontSize: 7.5,
+                          alignment: "right",
+                          color: "#475569",
+                        } as Content,
+                      ]
+                    : []),
+                  ...(data.compliance.ewayBill.vehicleNumber
+                    ? [
+                        {
+                          text: `Vehicle #: ${data.compliance.ewayBill.vehicleNumber}`,
+                          fontSize: 7.5,
+                          alignment: "right",
+                          color: "#475569",
+                        } as Content,
+                      ]
+                    : []),
+                ]
+              : []),
           ],
         },
       ],
@@ -380,6 +436,67 @@ export function buildGstInvoiceDocDefinition(
       canvas: [{ type: "line", x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1.5, lineColor: accent }],
       margin: [0, 0, 0, 10],
     },
+    ...(!isDraft && data.compliance?.einvoice
+      ? [
+          {
+            table: {
+              widths: ["*", 92],
+              body: [
+                [
+                  {
+                    stack: [
+                      {
+                        text: "E-INVOICE (IRN) ACKNOWLEDGEMENT",
+                        fontSize: 7,
+                        bold: true,
+                        color: accent,
+                      },
+                      {
+                        text: `IRN: ${data.compliance.einvoice.irn}`,
+                        fontSize: 7,
+                        bold: true,
+                        color: "#0F172A",
+                        margin: [0, 2, 0, 1],
+                      },
+                      {
+                        text: `Ack No.: ${data.compliance.einvoice.ackNumber}   |   Ack Date: ${formatIstDateTime(data.compliance.einvoice.ackDate)}`,
+                        fontSize: 7.5,
+                        color: "#334155",
+                      },
+                    ],
+                    margin: [6, 5, 6, 5],
+                    border: [true, true, false, true],
+                  },
+                  {
+                    stack: [
+                      {
+                        qr: data.compliance.einvoice.signedQrCode,
+                        fit: 78,
+                        alignment: "center",
+                      },
+                      {
+                        text: "Signed IRP QR",
+                        fontSize: 6.5,
+                        color: "#475569",
+                        alignment: "center",
+                        margin: [0, 2, 0, 0],
+                      },
+                    ],
+                    margin: [4, 4, 4, 4],
+                    border: [false, true, true, true],
+                  },
+                ],
+              ],
+            },
+            layout: {
+              hLineColor: () => "#CBD5E1",
+              vLineColor: () => "#CBD5E1",
+              fillColor: () => "#F8FAFC",
+            },
+            margin: [0, 0, 0, 10],
+          } as Content,
+        ]
+      : []),
     {
       columns: [
         {

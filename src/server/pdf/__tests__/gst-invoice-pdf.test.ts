@@ -163,4 +163,45 @@ describe("GST Tax Invoice pdfmake template & binary renderer", () => {
     expect(buffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
     expect(buffer.subarray(buffer.byteLength - 32).toString("ascii")).toContain("%%EOF");
   });
+
+  it("renders IRN acknowledgement, native signed QR code, and E-Way Bill metadata on posted invoices only", async () => {
+    const irn = "a".repeat(64);
+    const signedQr = "eyJhbGciOiJSUzI1NiJ9.eyJkYXRhIjoic2lnbmVkLWlycC1xciJ9.sig";
+    const postedData: InvoicePdfData = {
+      ...sampleData({ status: "POSTED" }),
+      compliance: {
+        einvoice: {
+          irn,
+          ackNumber: "122310004567890",
+          ackDate: "2026-05-15T10:30:00.000Z",
+          signedQrCode: signedQr,
+        },
+        ewayBill: {
+          ewayBillNumber: "123456789012",
+          validUntil: "2026-05-17T18:29:00.000Z",
+          vehicleNumber: "GJ01AB1234",
+        },
+      },
+    };
+
+    const postedDef = buildGstInvoiceDocDefinition(postedData);
+    const postedJson = JSON.stringify(postedDef);
+    expect(postedJson).toContain(`IRN: ${irn}`);
+    expect(postedJson).toContain(`"qr":"${signedQr}"`);
+    expect(postedJson).toContain("E-Way Bill #: 123456789012");
+    expect(postedJson).toContain("Vehicle #: GJ01AB1234");
+
+    const draftDef = buildGstInvoiceDocDefinition({
+      ...postedData,
+      invoice: { ...postedData.invoice, status: "DRAFT", invoiceNumber: null },
+    });
+    expect(JSON.stringify(draftDef)).not.toContain(`IRN: ${irn}`);
+    expect(JSON.stringify(draftDef)).not.toContain(`"qr":"${signedQr}"`);
+
+    const renderer = new PdfMakeRenderer();
+    const buffer = await renderer.renderPdf(postedDef);
+    expect(buffer.byteLength).toBeGreaterThan(2048);
+    expect(buffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(buffer.subarray(buffer.byteLength - 32).toString("ascii")).toContain("%%EOF");
+  });
 });

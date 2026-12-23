@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import {
+  DocumentCompliancePanel,
+  type SerializedComplianceStatus,
+} from "@/components/compliance/DocumentCompliancePanel";
 import { SalesStatusBadge } from "@/components/sales/SalesStatusBadge";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -56,11 +60,13 @@ export function CreditNoteDetailClient({
   creditNote,
   customerName,
   parentInvoiceNumber,
+  complianceStatus,
   canPost,
 }: {
   creditNote: CreditNoteDetail;
   customerName: string;
   parentInvoiceNumber: string | null;
+  complianceStatus: SerializedComplianceStatus | null;
   canPost: boolean;
 }) {
   const router = useRouter();
@@ -266,6 +272,15 @@ export function CreditNoteDetailClient({
           </div>
         </CardContent>
       </Card>
+
+      {creditNote.status === "POSTED" && complianceStatus ? (
+        <DocumentCompliancePanel
+          documentType="CREDIT_NOTE"
+          documentId={creditNote.id}
+          initialStatus={complianceStatus}
+          canPost={canPost}
+        />
+      ) : null}
     </div>
   );
 }

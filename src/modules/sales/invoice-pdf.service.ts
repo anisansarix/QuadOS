@@ -3,7 +3,14 @@ import { and, asc, eq } from "drizzle-orm";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
-import { branches, companies, salesInvoiceLines, salesInvoices } from "@/server/db/schema";
+import {
+  branches,
+  companies,
+  gstEinvoiceRecords,
+  gstEwayBills,
+  salesInvoiceLines,
+  salesInvoices,
+} from "@/server/db/schema";
 import { NotFoundError } from "@/server/http/errors";
 import { buildGstInvoiceDocDefinition } from "@/server/pdf/gst-invoice.template";
 import { defaultPdfRenderer, type PdfRenderer } from "@/server/pdf/renderer";
@@ -81,7 +88,51 @@ export async function generateSalesInvoicePdf(
       )
       .orderBy(asc(salesInvoiceLines.lineNumber));
 
-    return { invoice, company, branch, lines };
+    const [einvoice] = await tx
+      .select({
+        irn: gstEinvoiceRecords.irn,
+        ackNumber: gstEinvoiceRecords.ackNumber,
+        ackDate: gstEinvoiceRecords.ackDate,
+        signedQrCode: gstEinvoiceRecords.signedQrCode,
+      })
+      .from(gstEinvoiceRecords)
+      .where(
+        and(
+          eq(gstEinvoiceRecords.organizationId, ctx.organizationId),
+          eq(gstEinvoiceRecords.companyId, invoice.companyId),
+          eq(gstEinvoiceRecords.documentType, "SALES_INVOICE"),
+          eq(gstEinvoiceRecords.documentId, invoiceId),
+          eq(gstEinvoiceRecords.status, "GENERATED"),
+        ),
+      )
+      .limit(1);
+
+    const [ewayBill] = await tx
+      .select({
+        ewayBillNumber: gstEwayBills.ewayBillNumber,
+        validUntil: gstEwayBills.validUntil,
+        vehicleNumber: gstEwayBills.vehicleNumber,
+      })
+      .from(gstEwayBills)
+      .where(
+        and(
+          eq(gstEwayBills.organizationId, ctx.organizationId),
+          eq(gstEwayBills.companyId, invoice.companyId),
+          eq(gstEwayBills.documentType, "SALES_INVOICE"),
+          eq(gstEwayBills.documentId, invoiceId),
+          eq(gstEwayBills.status, "GENERATED"),
+        ),
+      )
+      .limit(1);
+
+    return {
+      invoice,
+      company,
+      branch,
+      lines,
+      einvoice: einvoice ?? null,
+      ewayBill: ewayBill ?? null,
+    };
   });
 
   const docDefinition = buildGstInvoiceDocDefinition(
@@ -122,6 +173,27 @@ export async function generateSalesInvoicePdf(
         terms: payload.invoice.terms,
       },
       lines: payload.lines,
+      compliance: {
+        einvoice:
+          payload.einvoice?.irn &&
+          payload.einvoice.ackNumber &&
+          payload.einvoice.ackDate &&
+          payload.einvoice.signedQrCode
+            ? {
+                irn: payload.einvoice.irn,
+                ackNumber: payload.einvoice.ackNumber,
+                ackDate: payload.einvoice.ackDate.toISOString(),
+                signedQrCode: payload.einvoice.signedQrCode,
+              }
+            : null,
+        ewayBill: payload.ewayBill?.ewayBillNumber
+          ? {
+              ewayBillNumber: payload.ewayBill.ewayBillNumber,
+              validUntil: payload.ewayBill.validUntil?.toISOString() ?? null,
+              vehicleNumber: payload.ewayBill.vehicleNumber,
+            }
+          : null,
+      },
     },
     payload.company.pdfSettings,
   );

@@ -30,7 +30,9 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     const email = `o2c-e2e-${suffix}@example.test`;
     const password = `O2cE2e!${suffix}`;
     const orgName = `E2E O2C Org ${suffix}`;
+    const supplierGstin = makeValidGstin("27ABCDE1234F1Z");
     const customerGstin = makeValidGstin("27ABCDE5678F1Z");
+    const testIrn = "d".repeat(64);
 
     // 1. Sign up and onboard (Maharashtra 27)
     // Better Auth enforces a 3/10s rate limit on sign-up per IP; when all 4 journey specs
@@ -56,6 +58,9 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     await page.getByLabel("Workspace Slug").fill(`e2e-o2c-${suffix}`);
     await page.getByLabel("Company Name").fill(`O2C Traders ${suffix}`);
     await page.getByLabel("Indian State / UT").selectOption("27");
+    await page.getByLabel("GSTIN (Optional)").fill(supplierGstin);
+    await page.getByLabel("City (Optional)").fill("Mumbai");
+    await page.getByLabel("Pincode (Optional)").fill("400001");
     await page.getByRole("button", { name: "Create Workspace" }).click();
     await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 
@@ -88,6 +93,29 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     await page.getByLabel("GSTIN (Optional)").fill(customerGstin);
     await page.getByRole("button", { name: "Add Party" }).click();
     await expect(page.getByText("Party created.")).toBeVisible({ timeout: 10_000 });
+
+    // Seed customer billingAddress pincode for NIC v1.1 e-Invoice readiness
+    const companiesRes = await page.request.get("/api/v1/platform/companies");
+    expect(companiesRes.status()).toBe(200);
+    const companiesJson = (await companiesRes.json()) as { data: Array<{ id: string }> };
+    const companyId = companiesJson.data[0]!.id;
+    const partiesRes = await page.request.get(`/api/v1/masters/parties?companyId=${companyId}`);
+    expect(partiesRes.status()).toBe(200);
+    const partiesJson = (await partiesRes.json()) as {
+      data: Array<{ id: string; code: string }>;
+    };
+    const customerId = partiesJson.data.find((p) => p.code === "CUST-O2C")!.id;
+    const patchPartyRes = await page.request.patch(`/api/v1/masters/parties/${customerId}`, {
+      data: {
+        billingAddress: {
+          line1: "123 Tech Park",
+          city: "Pune",
+          state: "Maharashtra",
+          pincode: "411001",
+        },
+      },
+    });
+    expect(patchPartyRes.status()).toBe(200);
 
     await nav.getByRole("link", { name: "Items & Services" }).click();
     await expect(page).toHaveURL(/\/app\/masters\/items/);
@@ -154,6 +182,53 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     expect(pdfBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
     expect(pdfBuf.byteLength).toBeGreaterThan(2000);
     console.log(`[E2E] Downloaded posted invoice PDF: ${pdfBuf.byteLength} bytes`);
+
+    // 7b. Verify E-Invoice & E-Way Bill Compliance panel, NIC v1.1 JSON download, IRN/EWB recording, and IRN-QR PDF
+    await expect(page.getByText("E-Invoice & E-Way Bill Compliance")).toBeVisible();
+    await expect(
+      page.getByText("Live GSP/ASP API: Not Configured (Manual NIC Portal Mode)"),
+    ).toBeVisible();
+
+    const nicRes = await page.request.get(
+      `/api/v1/compliance/einvoice/export?documentType=SALES_INVOICE&documentId=${invoiceId}`,
+    );
+    expect(nicRes.status()).toBe(200);
+    expect(nicRes.headers()["content-type"]).toContain("application/json");
+    const nicBuf = await nicRes.body();
+    const nicText = nicBuf.toString("utf-8");
+    expect(nicText).toContain('"Version": "1.1"');
+    console.log(`[E2E] Downloaded NIC v1.1 JSON: ${nicBuf.byteLength} bytes`);
+
+    await page.getByLabel("IRN (64-character hex)").fill(testIrn);
+    await page.getByLabel("Ack Number").fill("122310009998887");
+    await page
+      .getByLabel("Signed QR Code Payload (from IRP)")
+      .fill("eyJhbGciOiJSUzI1NiJ9.eyJpcnAiOiJlMmUtZ29vZCJ9.sig");
+    await page.getByRole("button", { name: "Record Official IRP Acknowledgement" }).click();
+    await expect(page.getByText("Official IRP E-Invoice acknowledgement recorded.")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    await page.getByLabel("Distance (km)").fill("150");
+    await page.getByLabel("Vehicle Number").fill("MH12CD5678");
+    await page.getByLabel("Official E-Way Bill # (12 digits)").fill("987654321098");
+    await page.getByRole("button", { name: "Save E-Way Bill Details" }).click();
+    await expect(page.getByText("E-Way Bill number and transport details saved.")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    await page.reload();
+    await expect(page.getByText(testIrn)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("987654321098")).toBeVisible();
+    await expect(page.getByText("GENERATED", { exact: true })).toHaveCount(2);
+
+    const qrPdfRes = await page.request.get(`/api/v1/sales/invoices/${invoiceId}/pdf?download=1`);
+    expect(qrPdfRes.status()).toBe(200);
+    expect(qrPdfRes.headers()["content-type"]).toContain("application/pdf");
+    const qrPdfBuf = await qrPdfRes.body();
+    expect(qrPdfBuf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(qrPdfBuf.byteLength).toBeGreaterThan(2000);
+    console.log(`[E2E] Downloaded IRN-QR enriched invoice PDF: ${qrPdfBuf.byteLength} bytes`);
 
     // 8. Record Payment Receipt with manual TDS (10800 net + 1000 TDS = 11800 gross)
     await page.getByRole("button", { name: "Record Payment Receipt" }).click();

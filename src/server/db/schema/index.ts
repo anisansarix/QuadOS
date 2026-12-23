@@ -7,3 +7,4 @@ export * from "@/server/db/schema/finance";
 export * from "@/server/db/schema/ledger";
 export * from "@/server/db/schema/sales";
 export * from "@/server/db/schema/purchases";
+export * from "@/server/db/schema/compliance";

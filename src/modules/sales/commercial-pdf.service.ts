@@ -8,6 +8,8 @@ import {
   companies,
   creditNoteLines,
   creditNotes,
+  gstEinvoiceRecords,
+  gstEwayBills,
   parties,
   quotationLines,
   quotations,
@@ -204,7 +206,53 @@ export async function generateCreditNotePdf(
       )
       .orderBy(asc(creditNoteLines.lineNumber));
 
-    return { creditNote, company, branch, customer, originalInvoice, lines };
+    const [einvoice] = await tx
+      .select({
+        irn: gstEinvoiceRecords.irn,
+        ackNumber: gstEinvoiceRecords.ackNumber,
+        ackDate: gstEinvoiceRecords.ackDate,
+        signedQrCode: gstEinvoiceRecords.signedQrCode,
+      })
+      .from(gstEinvoiceRecords)
+      .where(
+        and(
+          eq(gstEinvoiceRecords.organizationId, ctx.organizationId),
+          eq(gstEinvoiceRecords.companyId, creditNote.companyId),
+          eq(gstEinvoiceRecords.documentType, "CREDIT_NOTE"),
+          eq(gstEinvoiceRecords.documentId, creditNoteId),
+          eq(gstEinvoiceRecords.status, "GENERATED"),
+        ),
+      )
+      .limit(1);
+
+    const [ewayBill] = await tx
+      .select({
+        ewayBillNumber: gstEwayBills.ewayBillNumber,
+        validUntil: gstEwayBills.validUntil,
+        vehicleNumber: gstEwayBills.vehicleNumber,
+      })
+      .from(gstEwayBills)
+      .where(
+        and(
+          eq(gstEwayBills.organizationId, ctx.organizationId),
+          eq(gstEwayBills.companyId, creditNote.companyId),
+          eq(gstEwayBills.documentType, "CREDIT_NOTE"),
+          eq(gstEwayBills.documentId, creditNoteId),
+          eq(gstEwayBills.status, "GENERATED"),
+        ),
+      )
+      .limit(1);
+
+    return {
+      creditNote,
+      company,
+      branch,
+      customer,
+      originalInvoice,
+      lines,
+      einvoice: einvoice ?? null,
+      ewayBill: ewayBill ?? null,
+    };
   });
 
   const docDefinition = buildCreditNoteDocDefinition(
@@ -226,6 +274,27 @@ export async function generateCreditNotePdf(
       originalInvoice: payload.originalInvoice,
       creditNote: payload.creditNote,
       lines: payload.lines,
+      compliance: {
+        einvoice:
+          payload.einvoice?.irn &&
+          payload.einvoice.ackNumber &&
+          payload.einvoice.ackDate &&
+          payload.einvoice.signedQrCode
+            ? {
+                irn: payload.einvoice.irn,
+                ackNumber: payload.einvoice.ackNumber,
+                ackDate: payload.einvoice.ackDate.toISOString(),
+                signedQrCode: payload.einvoice.signedQrCode,
+              }
+            : null,
+        ewayBill: payload.ewayBill?.ewayBillNumber
+          ? {
+              ewayBillNumber: payload.ewayBill.ewayBillNumber,
+              validUntil: payload.ewayBill.validUntil?.toISOString() ?? null,
+              vehicleNumber: payload.ewayBill.vehicleNumber,
+            }
+          : null,
+      },
     },
     payload.company.pdfSettings,
   );

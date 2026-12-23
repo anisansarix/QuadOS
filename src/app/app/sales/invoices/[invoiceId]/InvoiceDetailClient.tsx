@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import {
+  DocumentCompliancePanel,
+  type SerializedComplianceStatus,
+} from "@/components/compliance/DocumentCompliancePanel";
+import {
   DocumentLineEditor,
   toSalesLinePayload,
   type CatalogItemOption,
@@ -90,6 +94,7 @@ export function InvoiceDetailClient({
   warehouses,
   items,
   taxRates,
+  complianceStatus,
   canWrite,
   canPost,
 }: {
@@ -98,6 +103,7 @@ export function InvoiceDetailClient({
   warehouses: Array<{ id: string; name: string; code: string; isDefault: boolean }>;
   items: CatalogItemOption[];
   taxRates: TaxRateOption[];
+  complianceStatus: SerializedComplianceStatus | null;
   canWrite: boolean;
   canPost: boolean;
 }) {
@@ -794,6 +800,15 @@ export function InvoiceDetailClient({
           </CardContent>
         </Card>
       )}
+
+      {isPosted && complianceStatus ? (
+        <DocumentCompliancePanel
+          documentType="SALES_INVOICE"
+          documentId={invoice.id}
+          initialStatus={complianceStatus}
+          canPost={canPost}
+        />
+      ) : null}
     </div>
   );
 }
