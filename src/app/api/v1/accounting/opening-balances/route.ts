@@ -1,0 +1,50 @@
+import { NextResponse } from "next/server";
+
+import {
+  listOpeningVouchers,
+  listOpeningVouchersQuerySchema,
+  postOpeningBalanceJournal,
+  postOpeningBalanceJournalSchema,
+} from "@/modules/accounting";
+import { requireTenantContext } from "@/server/auth/context";
+import { getRequestId, handleApiError, parseJsonBody } from "@/server/http/api";
+import { ValidationError } from "@/server/http/errors";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const requestId = getRequestId(request);
+  try {
+    const ctx = await requireTenantContext({ headers: request.headers });
+    const url = new URL(request.url);
+    const parsed = listOpeningVouchersQuerySchema.safeParse({
+      companyId: url.searchParams.get("companyId"),
+    });
+    if (!parsed.success) {
+      throw new ValidationError("Invalid query parameters", parsed.error.flatten());
+    }
+    const data = await listOpeningVouchers(ctx, parsed.data.companyId);
+    return NextResponse.json({ data, requestId });
+  } catch (err) {
+    return handleApiError(err, requestId);
+  }
+}
+
+export async function POST(request: Request) {
+  const requestId = getRequestId(request);
+  try {
+    const ctx = await requireTenantContext({ headers: request.headers });
+    const idempotencyKey = request.headers.get("idempotency-key")?.trim();
+    if (!idempotencyKey) {
+      throw new ValidationError("Idempotency-Key header is required to post opening balances");
+    }
+    const input = await parseJsonBody(request, postOpeningBalanceJournalSchema);
+    const data = await postOpeningBalanceJournal(ctx, input, idempotencyKey, requestId);
+    return NextResponse.json(
+      { data: data.result, replayed: data.replayed, requestId },
+      { status: 201 },
+    );
+  } catch (err) {
+    return handleApiError(err, requestId);
+  }
+}

@@ -1,0 +1,631 @@
+import Decimal from "decimal.js";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
+
+import { serializeCsv } from "@/lib/csv";
+import { MONEY_SCALE, toDecimal } from "@/lib/money";
+import type { DateRangeReportQuery } from "@/modules/reports/schemas";
+import type { TenantContext } from "@/server/auth/context";
+import { authorize } from "@/server/auth/permissions";
+import { withTenantTx } from "@/server/db";
+import {
+  creditNotes,
+  debitNotes,
+  parties,
+  payments,
+  purchaseBills,
+  salesInvoices,
+} from "@/server/db/schema";
+
+export const GST_REPORT_DISCLAIMER =
+  "Prepared for internal accounting and Chartered Accountant review. Reconcile against GSTN portal / GSTR-2B before statutory filing.";
+
+const B2CL_THRESHOLD = new Decimal(250_000);
+
+export interface GstSalesRegisterRow {
+  documentType: "SALES_INVOICE" | "CREDIT_NOTE";
+  documentNumber: string;
+  documentDate: string;
+  category: "B2B" | "B2CL" | "B2CS" | "CDNR" | "CDNUR";
+  customerName: string;
+  customerGstin: string | null;
+  placeOfSupplyStateCode: string;
+  supplyType: string;
+  taxableAmount: string;
+  cgstAmount: string;
+  sgstAmount: string;
+  igstAmount: string;
+  cessAmount: string;
+  roundOff: string;
+  grandTotal: string;
+}
+
+export interface GstSalesRegisterReport {
+  companyId: string;
+  fromDate: string;
+  toDate: string;
+  disclaimer: string;
+  rows: GstSalesRegisterRow[];
+  categorySummary: Array<{
+    category: string;
+    count: number;
+    taxableAmount: string;
+    cgstAmount: string;
+    sgstAmount: string;
+    igstAmount: string;
+    cessAmount: string;
+    grandTotal: string;
+  }>;
+  hsnSummary: Array<{
+    hsnSacCode: string;
+    taxType: string;
+    ratePercent: string;
+    taxableAmount: string;
+    cgstAmount: string;
+    sgstAmount: string;
+    igstAmount: string;
+    cessAmount: string;
+    taxTotal: string;
+  }>;
+  totals: {
+    taxableAmount: string;
+    cgstAmount: string;
+    sgstAmount: string;
+    igstAmount: string;
+    cessAmount: string;
+    roundOff: string;
+    grandTotal: string;
+  };
+}
+
+export async function getGstSalesRegister(
+  ctx: TenantContext,
+  query: DateRangeReportQuery,
+): Promise<GstSalesRegisterReport> {
+  authorize(ctx, "report:read");
+
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const invoices = await tx
+      .select()
+      .from(salesInvoices)
+      .where(
+        and(
+          eq(salesInvoices.organizationId, ctx.organizationId),
+          eq(salesInvoices.companyId, query.companyId),
+          eq(salesInvoices.status, "POSTED"),
+          gte(salesInvoices.invoiceDate, query.fromDate),
+          lte(salesInvoices.invoiceDate, query.toDate),
+        ),
+      )
+      .orderBy(asc(salesInvoices.invoiceDate), asc(salesInvoices.invoiceNumber));
+
+    const cns = await tx
+      .select({
+        creditNoteNumber: creditNotes.creditNoteNumber,
+        creditNoteDate: creditNotes.creditNoteDate,
+        customerName: parties.name,
+        customerGstin: parties.gstin,
+        placeOfSupplyStateCode: creditNotes.placeOfSupplyStateCode,
+        supplyType: creditNotes.supplyType,
+        totalTaxable: creditNotes.totalTaxable,
+        totalCgst: creditNotes.totalCgst,
+        totalSgst: creditNotes.totalSgst,
+        totalIgst: creditNotes.totalIgst,
+        totalCess: creditNotes.totalCess,
+        roundOff: creditNotes.roundOff,
+        grandTotal: creditNotes.grandTotal,
+        hsnSummary: creditNotes.hsnSummary,
+      })
+      .from(creditNotes)
+      .innerJoin(
+        parties,
+        and(
+          eq(parties.organizationId, creditNotes.organizationId),
+          eq(parties.id, creditNotes.customerId),
+        ),
+      )
+      .where(
+        and(
+          eq(creditNotes.organizationId, ctx.organizationId),
+          eq(creditNotes.companyId, query.companyId),
+          eq(creditNotes.status, "POSTED"),
+          gte(creditNotes.creditNoteDate, query.fromDate),
+          lte(creditNotes.creditNoteDate, query.toDate),
+        ),
+      )
+      .orderBy(asc(creditNotes.creditNoteDate), asc(creditNotes.creditNoteNumber));
+
+    const rows: GstSalesRegisterRow[] = [];
+    const hsnMap = new Map<
+      string,
+      {
+        hsnSacCode: string;
+        taxType: string;
+        ratePercent: string;
+        taxable: Decimal;
+        cgst: Decimal;
+        sgst: Decimal;
+        igst: Decimal;
+        cess: Decimal;
+      }
+    >();
+
+    const mergeHsn = (
+      items: Array<{
+        hsnSacCode: string;
+        taxType: string;
+        ratePercent: string;
+        taxableAmount: string;
+        cgstAmount: string;
+        sgstAmount: string;
+        igstAmount: string;
+        cessAmount: string;
+      }>,
+      sign: 1 | -1,
+    ) => {
+      for (const h of items) {
+        const key = `${h.hsnSacCode}|${h.taxType}|${h.ratePercent}`;
+        const bucket = hsnMap.get(key) ?? {
+          hsnSacCode: h.hsnSacCode,
+          taxType: h.taxType,
+          ratePercent: h.ratePercent,
+          taxable: new Decimal(0),
+          cgst: new Decimal(0),
+          sgst: new Decimal(0),
+          igst: new Decimal(0),
+          cess: new Decimal(0),
+        };
+        bucket.taxable = bucket.taxable.plus(toDecimal(h.taxableAmount).times(sign));
+        bucket.cgst = bucket.cgst.plus(toDecimal(h.cgstAmount).times(sign));
+        bucket.sgst = bucket.sgst.plus(toDecimal(h.sgstAmount).times(sign));
+        bucket.igst = bucket.igst.plus(toDecimal(h.igstAmount).times(sign));
+        bucket.cess = bucket.cess.plus(toDecimal(h.cessAmount).times(sign));
+        hsnMap.set(key, bucket);
+      }
+    };
+
+    for (const inv of invoices) {
+      const hasGstin = Boolean(inv.customerGstin && inv.customerGstin.trim().length > 0);
+      const category = hasGstin
+        ? "B2B"
+        : inv.supplyType === "INTER_STATE" && toDecimal(inv.grandTotal).gt(B2CL_THRESHOLD)
+          ? "B2CL"
+          : "B2CS";
+
+      rows.push({
+        documentType: "SALES_INVOICE",
+        documentNumber: inv.invoiceNumber ?? "",
+        documentDate: inv.invoiceDate,
+        category,
+        customerName: inv.customerName,
+        customerGstin: inv.customerGstin,
+        placeOfSupplyStateCode: inv.placeOfSupplyStateCode,
+        supplyType: inv.supplyType,
+        taxableAmount: inv.totalTaxable,
+        cgstAmount: inv.totalCgst,
+        sgstAmount: inv.totalSgst,
+        igstAmount: inv.totalIgst,
+        cessAmount: inv.totalCess,
+        roundOff: inv.roundOff,
+        grandTotal: inv.grandTotal,
+      });
+      mergeHsn(inv.hsnSummary ?? [], 1);
+    }
+
+    for (const cn of cns) {
+      const hasGstin = Boolean(cn.customerGstin && cn.customerGstin.trim().length > 0);
+      rows.push({
+        documentType: "CREDIT_NOTE",
+        documentNumber: cn.creditNoteNumber ?? "",
+        documentDate: cn.creditNoteDate,
+        category: hasGstin ? "CDNR" : "CDNUR",
+        customerName: cn.customerName,
+        customerGstin: cn.customerGstin,
+        placeOfSupplyStateCode: cn.placeOfSupplyStateCode,
+        supplyType: cn.supplyType,
+        taxableAmount: toDecimal(cn.totalTaxable).negated().toFixed(MONEY_SCALE),
+        cgstAmount: toDecimal(cn.totalCgst).negated().toFixed(MONEY_SCALE),
+        sgstAmount: toDecimal(cn.totalSgst).negated().toFixed(MONEY_SCALE),
+        igstAmount: toDecimal(cn.totalIgst).negated().toFixed(MONEY_SCALE),
+        cessAmount: toDecimal(cn.totalCess).negated().toFixed(MONEY_SCALE),
+        roundOff: toDecimal(cn.roundOff).negated().toFixed(MONEY_SCALE),
+        grandTotal: toDecimal(cn.grandTotal).negated().toFixed(MONEY_SCALE),
+      });
+      mergeHsn(cn.hsnSummary ?? [], -1);
+    }
+
+    const catMap = new Map<
+      string,
+      {
+        count: number;
+        taxable: Decimal;
+        cgst: Decimal;
+        sgst: Decimal;
+        igst: Decimal;
+        cess: Decimal;
+        grand: Decimal;
+      }
+    >();
+    const totals = {
+      taxable: new Decimal(0),
+      cgst: new Decimal(0),
+      sgst: new Decimal(0),
+      igst: new Decimal(0),
+      cess: new Decimal(0),
+      roundOff: new Decimal(0),
+      grand: new Decimal(0),
+    };
+
+    for (const row of rows) {
+      const bucket = catMap.get(row.category) ?? {
+        count: 0,
+        taxable: new Decimal(0),
+        cgst: new Decimal(0),
+        sgst: new Decimal(0),
+        igst: new Decimal(0),
+        cess: new Decimal(0),
+        grand: new Decimal(0),
+      };
+      bucket.count += 1;
+      bucket.taxable = bucket.taxable.plus(row.taxableAmount);
+      bucket.cgst = bucket.cgst.plus(row.cgstAmount);
+      bucket.sgst = bucket.sgst.plus(row.sgstAmount);
+      bucket.igst = bucket.igst.plus(row.igstAmount);
+      bucket.cess = bucket.cess.plus(row.cessAmount);
+      bucket.grand = bucket.grand.plus(row.grandTotal);
+      catMap.set(row.category, bucket);
+
+      totals.taxable = totals.taxable.plus(row.taxableAmount);
+      totals.cgst = totals.cgst.plus(row.cgstAmount);
+      totals.sgst = totals.sgst.plus(row.sgstAmount);
+      totals.igst = totals.igst.plus(row.igstAmount);
+      totals.cess = totals.cess.plus(row.cessAmount);
+      totals.roundOff = totals.roundOff.plus(row.roundOff);
+      totals.grand = totals.grand.plus(row.grandTotal);
+    }
+
+    return {
+      companyId: query.companyId,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      disclaimer: GST_REPORT_DISCLAIMER,
+      rows,
+      categorySummary: Array.from(catMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([category, b]) => ({
+          category,
+          count: b.count,
+          taxableAmount: b.taxable.toFixed(MONEY_SCALE),
+          cgstAmount: b.cgst.toFixed(MONEY_SCALE),
+          sgstAmount: b.sgst.toFixed(MONEY_SCALE),
+          igstAmount: b.igst.toFixed(MONEY_SCALE),
+          cessAmount: b.cess.toFixed(MONEY_SCALE),
+          grandTotal: b.grand.toFixed(MONEY_SCALE),
+        })),
+      hsnSummary: Array.from(hsnMap.values())
+        .sort((a, b) => a.hsnSacCode.localeCompare(b.hsnSacCode))
+        .map((h) => ({
+          hsnSacCode: h.hsnSacCode,
+          taxType: h.taxType,
+          ratePercent: h.ratePercent,
+          taxableAmount: h.taxable.toFixed(MONEY_SCALE),
+          cgstAmount: h.cgst.toFixed(MONEY_SCALE),
+          sgstAmount: h.sgst.toFixed(MONEY_SCALE),
+          igstAmount: h.igst.toFixed(MONEY_SCALE),
+          cessAmount: h.cess.toFixed(MONEY_SCALE),
+          taxTotal: h.cgst.plus(h.sgst).plus(h.igst).plus(h.cess).toFixed(MONEY_SCALE),
+        })),
+      totals: {
+        taxableAmount: totals.taxable.toFixed(MONEY_SCALE),
+        cgstAmount: totals.cgst.toFixed(MONEY_SCALE),
+        sgstAmount: totals.sgst.toFixed(MONEY_SCALE),
+        igstAmount: totals.igst.toFixed(MONEY_SCALE),
+        cessAmount: totals.cess.toFixed(MONEY_SCALE),
+        roundOff: totals.roundOff.toFixed(MONEY_SCALE),
+        grandTotal: totals.grand.toFixed(MONEY_SCALE),
+      },
+    };
+  });
+}
+
+export interface GstPurchaseRegisterRow {
+  documentType: "PURCHASE_BILL" | "DEBIT_NOTE";
+  documentNumber: string;
+  documentDate: string;
+  vendorBillNumber: string | null;
+  vendorBillDate: string | null;
+  vendorName: string;
+  vendorGstin: string | null;
+  placeOfSupplyStateCode: string;
+  supplyType: string;
+  taxableAmount: string;
+  cgstAmount: string;
+  sgstAmount: string;
+  igstAmount: string;
+  cessAmount: string;
+  billTdsAmount: string;
+  grandTotal: string;
+}
+
+export interface GstPurchaseRegisterReport {
+  companyId: string;
+  fromDate: string;
+  toDate: string;
+  disclaimer: string;
+  rows: GstPurchaseRegisterRow[];
+  netItcTotals: {
+    taxableAmount: string;
+    cgstInput: string;
+    sgstInput: string;
+    igstInput: string;
+    cessInput: string;
+    totalItc: string;
+    grandTotal: string;
+  };
+  tdsPayableBySection: Array<{ section: string; amount: string }>;
+  tdsReceivableBySection: Array<{ section: string; amount: string }>;
+}
+
+export async function getGstPurchaseRegister(
+  ctx: TenantContext,
+  query: DateRangeReportQuery,
+): Promise<GstPurchaseRegisterReport> {
+  authorize(ctx, "report:read");
+
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const bills = await tx
+      .select()
+      .from(purchaseBills)
+      .where(
+        and(
+          eq(purchaseBills.organizationId, ctx.organizationId),
+          eq(purchaseBills.companyId, query.companyId),
+          eq(purchaseBills.status, "POSTED"),
+          gte(purchaseBills.billDate, query.fromDate),
+          lte(purchaseBills.billDate, query.toDate),
+        ),
+      )
+      .orderBy(asc(purchaseBills.billDate), asc(purchaseBills.billNumber));
+
+    const dns = await tx
+      .select({
+        debitNoteNumber: debitNotes.debitNoteNumber,
+        debitNoteDate: debitNotes.debitNoteDate,
+        vendorName: parties.name,
+        vendorGstin: parties.gstin,
+        placeOfSupplyStateCode: debitNotes.placeOfSupplyStateCode,
+        supplyType: debitNotes.supplyType,
+        totalTaxable: debitNotes.totalTaxable,
+        totalCgst: debitNotes.totalCgst,
+        totalSgst: debitNotes.totalSgst,
+        totalIgst: debitNotes.totalIgst,
+        totalCess: debitNotes.totalCess,
+        grandTotal: debitNotes.grandTotal,
+      })
+      .from(debitNotes)
+      .innerJoin(
+        parties,
+        and(
+          eq(parties.organizationId, debitNotes.organizationId),
+          eq(parties.id, debitNotes.vendorId),
+        ),
+      )
+      .where(
+        and(
+          eq(debitNotes.organizationId, ctx.organizationId),
+          eq(debitNotes.companyId, query.companyId),
+          eq(debitNotes.status, "POSTED"),
+          gte(debitNotes.debitNoteDate, query.fromDate),
+          lte(debitNotes.debitNoteDate, query.toDate),
+        ),
+      )
+      .orderBy(asc(debitNotes.debitNoteDate), asc(debitNotes.debitNoteNumber));
+
+    const periodPayments = await tx
+      .select({
+        direction: payments.paymentDirection,
+        tdsSection: payments.tdsSection,
+        tdsAmount: payments.tdsAmount,
+      })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.organizationId, ctx.organizationId),
+          eq(payments.companyId, query.companyId),
+          gte(payments.paymentDate, query.fromDate),
+          lte(payments.paymentDate, query.toDate),
+        ),
+      );
+
+    const rows: GstPurchaseRegisterRow[] = [];
+    const tdsPayableMap = new Map<string, Decimal>();
+    const tdsReceivableMap = new Map<string, Decimal>();
+
+    const addTds = (map: Map<string, Decimal>, section: string | null, amount: string) => {
+      const dec = toDecimal(amount);
+      if (dec.lte(0)) return;
+      const key = section?.trim() || "UNSPECIFIED";
+      map.set(key, (map.get(key) ?? new Decimal(0)).plus(dec));
+    };
+
+    const totals = {
+      taxable: new Decimal(0),
+      cgst: new Decimal(0),
+      sgst: new Decimal(0),
+      igst: new Decimal(0),
+      cess: new Decimal(0),
+      grand: new Decimal(0),
+    };
+
+    for (const bill of bills) {
+      rows.push({
+        documentType: "PURCHASE_BILL",
+        documentNumber: bill.billNumber ?? "",
+        documentDate: bill.billDate,
+        vendorBillNumber: bill.vendorBillNumber,
+        vendorBillDate: bill.vendorBillDate,
+        vendorName: bill.vendorName,
+        vendorGstin: bill.vendorGstin,
+        placeOfSupplyStateCode: bill.placeOfSupplyStateCode,
+        supplyType: bill.supplyType,
+        taxableAmount: bill.totalTaxable,
+        cgstAmount: bill.totalCgst,
+        sgstAmount: bill.totalSgst,
+        igstAmount: bill.totalIgst,
+        cessAmount: bill.totalCess,
+        billTdsAmount: bill.tdsAmount,
+        grandTotal: bill.grandTotal,
+      });
+
+      totals.taxable = totals.taxable.plus(bill.totalTaxable);
+      totals.cgst = totals.cgst.plus(bill.totalCgst);
+      totals.sgst = totals.sgst.plus(bill.totalSgst);
+      totals.igst = totals.igst.plus(bill.totalIgst);
+      totals.cess = totals.cess.plus(bill.totalCess);
+      totals.grand = totals.grand.plus(bill.grandTotal);
+      addTds(tdsPayableMap, bill.tdsSection, bill.tdsAmount);
+    }
+
+    for (const dn of dns) {
+      rows.push({
+        documentType: "DEBIT_NOTE",
+        documentNumber: dn.debitNoteNumber ?? "",
+        documentDate: dn.debitNoteDate,
+        vendorBillNumber: null,
+        vendorBillDate: null,
+        vendorName: dn.vendorName,
+        vendorGstin: dn.vendorGstin,
+        placeOfSupplyStateCode: dn.placeOfSupplyStateCode,
+        supplyType: dn.supplyType,
+        taxableAmount: toDecimal(dn.totalTaxable).negated().toFixed(MONEY_SCALE),
+        cgstAmount: toDecimal(dn.totalCgst).negated().toFixed(MONEY_SCALE),
+        sgstAmount: toDecimal(dn.totalSgst).negated().toFixed(MONEY_SCALE),
+        igstAmount: toDecimal(dn.totalIgst).negated().toFixed(MONEY_SCALE),
+        cessAmount: toDecimal(dn.totalCess).negated().toFixed(MONEY_SCALE),
+        billTdsAmount: "0.0000",
+        grandTotal: toDecimal(dn.grandTotal).negated().toFixed(MONEY_SCALE),
+      });
+
+      totals.taxable = totals.taxable.minus(dn.totalTaxable);
+      totals.cgst = totals.cgst.minus(dn.totalCgst);
+      totals.sgst = totals.sgst.minus(dn.totalSgst);
+      totals.igst = totals.igst.minus(dn.totalIgst);
+      totals.cess = totals.cess.minus(dn.totalCess);
+      totals.grand = totals.grand.minus(dn.grandTotal);
+    }
+
+    for (const p of periodPayments) {
+      if (p.direction === "PAYMENT") {
+        addTds(tdsPayableMap, p.tdsSection, p.tdsAmount);
+      } else {
+        addTds(tdsReceivableMap, p.tdsSection, p.tdsAmount);
+      }
+    }
+
+    const totalItc = totals.cgst.plus(totals.sgst).plus(totals.igst).plus(totals.cess);
+
+    return {
+      companyId: query.companyId,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      disclaimer: GST_REPORT_DISCLAIMER,
+      rows,
+      netItcTotals: {
+        taxableAmount: totals.taxable.toFixed(MONEY_SCALE),
+        cgstInput: totals.cgst.toFixed(MONEY_SCALE),
+        sgstInput: totals.sgst.toFixed(MONEY_SCALE),
+        igstInput: totals.igst.toFixed(MONEY_SCALE),
+        cessInput: totals.cess.toFixed(MONEY_SCALE),
+        totalItc: totalItc.toFixed(MONEY_SCALE),
+        grandTotal: totals.grand.toFixed(MONEY_SCALE),
+      },
+      tdsPayableBySection: Array.from(tdsPayableMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([section, amount]) => ({ section, amount: amount.toFixed(MONEY_SCALE) })),
+      tdsReceivableBySection: Array.from(tdsReceivableMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([section, amount]) => ({ section, amount: amount.toFixed(MONEY_SCALE) })),
+    };
+  });
+}
+
+export function formatGstSalesRegisterCsv(report: GstSalesRegisterReport): string {
+  return serializeCsv(
+    [
+      "Document Type",
+      "Document Number",
+      "Document Date",
+      "Category",
+      "Customer Name",
+      "Customer GSTIN",
+      "Place of Supply",
+      "Supply Type",
+      "Taxable Value",
+      "CGST",
+      "SGST",
+      "IGST",
+      "Cess",
+      "Round Off",
+      "Grand Total",
+    ],
+    report.rows.map((r) => [
+      r.documentType,
+      r.documentNumber,
+      r.documentDate,
+      r.category,
+      r.customerName,
+      r.customerGstin ?? "",
+      r.placeOfSupplyStateCode,
+      r.supplyType,
+      { value: r.taxableAmount, numeric: true },
+      { value: r.cgstAmount, numeric: true },
+      { value: r.sgstAmount, numeric: true },
+      { value: r.igstAmount, numeric: true },
+      { value: r.cessAmount, numeric: true },
+      { value: r.roundOff, numeric: true },
+      { value: r.grandTotal, numeric: true },
+    ]),
+    { includeBom: true },
+  );
+}
+
+export function formatGstPurchaseRegisterCsv(report: GstPurchaseRegisterReport): string {
+  return serializeCsv(
+    [
+      "Document Type",
+      "Document Number",
+      "Document Date",
+      "Vendor Bill Number",
+      "Vendor Bill Date",
+      "Vendor Name",
+      "Vendor GSTIN",
+      "Place of Supply",
+      "Supply Type",
+      "Taxable Value",
+      "Input CGST",
+      "Input SGST",
+      "Input IGST",
+      "Input Cess",
+      "Bill TDS",
+      "Grand Total",
+    ],
+    report.rows.map((r) => [
+      r.documentType,
+      r.documentNumber,
+      r.documentDate,
+      r.vendorBillNumber ?? "",
+      r.vendorBillDate ?? "",
+      r.vendorName,
+      r.vendorGstin ?? "",
+      r.placeOfSupplyStateCode,
+      r.supplyType,
+      { value: r.taxableAmount, numeric: true },
+      { value: r.cgstAmount, numeric: true },
+      { value: r.sgstAmount, numeric: true },
+      { value: r.igstAmount, numeric: true },
+      { value: r.cessAmount, numeric: true },
+      { value: r.billTdsAmount, numeric: true },
+      { value: r.grandTotal, numeric: true },
+    ]),
+    { includeBom: true },
+  );
+}
