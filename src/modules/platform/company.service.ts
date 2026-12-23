@@ -1,0 +1,124 @@
+import { and, asc, eq } from "drizzle-orm";
+
+import type { CreateCompanyInput, UpdateCompanyInput } from "@/modules/platform/schemas";
+import { recordAuditLog } from "@/server/audit";
+import type { TenantContext } from "@/server/auth/context";
+import { authorize } from "@/server/auth/permissions";
+import { withTenantTx } from "@/server/db";
+import { companies } from "@/server/db/schema";
+import { NotFoundError } from "@/server/http/errors";
+
+export async function listCompanies(ctx: TenantContext) {
+  authorize(ctx, "company:read");
+  return withTenantTx(ctx.organizationId, async (tx) =>
+    tx
+      .select()
+      .from(companies)
+      .where(eq(companies.organizationId, ctx.organizationId))
+      .orderBy(asc(companies.name)),
+  );
+}
+
+export async function getCompanyById(ctx: TenantContext, companyId: string) {
+  authorize(ctx, "company:read");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [company] = await tx
+      .select()
+      .from(companies)
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)))
+      .limit(1);
+
+    if (!company) {
+      throw new NotFoundError("Company not found");
+    }
+    return company;
+  });
+}
+
+export async function createCompany(
+  ctx: TenantContext,
+  input: CreateCompanyInput,
+  requestId?: string,
+) {
+  authorize(ctx, "company:create");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [created] = await tx
+      .insert(companies)
+      .values({
+        organizationId: ctx.organizationId,
+        name: input.name,
+        legalName: input.legalName,
+        pan: input.pan ?? null,
+        financialYearStartMonth: input.financialYearStartMonth,
+        roundingMode: input.roundingMode,
+        moduleFlags: input.moduleFlags,
+      })
+      .returning();
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "company.created",
+      entityType: "company",
+      entityId: created!.id,
+      requestId,
+      metadata: {
+        name: created!.name,
+        roundingMode: created!.roundingMode,
+        moduleFlags: created!.moduleFlags,
+      },
+    });
+
+    return created!;
+  });
+}
+
+export async function updateCompanySettings(
+  ctx: TenantContext,
+  companyId: string,
+  input: UpdateCompanyInput,
+  requestId?: string,
+) {
+  authorize(ctx, "company:update");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(companies)
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new NotFoundError("Company not found");
+    }
+
+    const [updated] = await tx
+      .update(companies)
+      .set({
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.legalName !== undefined ? { legalName: input.legalName } : {}),
+        ...(input.pan !== undefined ? { pan: input.pan } : {}),
+        ...(input.financialYearStartMonth !== undefined
+          ? { financialYearStartMonth: input.financialYearStartMonth }
+          : {}),
+        ...(input.roundingMode !== undefined ? { roundingMode: input.roundingMode } : {}),
+        ...(input.moduleFlags !== undefined ? { moduleFlags: input.moduleFlags } : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)))
+      .returning();
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "company.updated",
+      entityType: "company",
+      entityId: companyId,
+      requestId,
+      metadata: {
+        changedFields: Object.keys(input),
+      },
+    });
+
+    return updated!;
+  });
+}

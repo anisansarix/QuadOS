@@ -138,12 +138,20 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
 export class AppError extends Error {
   public readonly statusCode: number;
   public readonly code: string;
+  public readonly details?: unknown;
 
-  constructor(code: string, message: string, statusCode: number) {
+  constructor(code: string, message: string, statusCode: number, details?: unknown) {
     super(message);
     this.name = new.target.name;
     this.code = code;
     this.statusCode = statusCode;
+    this.details = details;
+  }
+}
+
+export class ValidationError extends AppError {
+  constructor(message = "Validation failed", details?: unknown) {
+    super("VALIDATION_ERROR", message, 400, details);
   }
 }
 
@@ -156,6 +164,18 @@ export class UnauthorizedError extends AppError {
 export class ForbiddenError extends AppError {
   constructor(message = "You do not have permission to perform this action") {
     super("FORBIDDEN", message, 403);
+  }
+}
+
+export class NotFoundError extends AppError {
+  constructor(message = "Resource not found") {
+    super("NOT_FOUND", message, 404);
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message = "Resource conflict", details?: unknown) {
+    super("CONFLICT", message, 409, details);
   }
 }
 

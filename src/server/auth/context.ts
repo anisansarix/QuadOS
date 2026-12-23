@@ -13,6 +13,7 @@ export interface ServerSessionUser {
 }
 
 export interface ServerSession {
+  sessionId: string;
   user: ServerSessionUser;
   activeOrganizationId: string | null;
 }
@@ -40,6 +41,7 @@ export async function getServerSession(requestHeaders?: Headers): Promise<Server
     (session.session as { activeOrganizationId?: string | null }).activeOrganizationId ?? null;
 
   return {
+    sessionId: session.session.id,
     user: {
       id: session.user.id,
       email: session.user.email,
