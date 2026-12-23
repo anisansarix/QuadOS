@@ -31,6 +31,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const hasInventoryModule = companies.some((c) => c.moduleFlags?.inventory === true);
   const canReadMembers = ctx.permissions.includes("member:read");
   const canReadAudit = ctx.permissions.includes("audit:read");
+  const canReadParties = ctx.permissions.includes("party:read");
+  const canReadItems = ctx.permissions.includes("item:read");
+  const canReadAccounting = ctx.permissions.includes("accounting:read");
 
   return (
     <AppShell
@@ -41,6 +44,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       hasInventoryModule={hasInventoryModule}
       canReadMembers={canReadMembers}
       canReadAudit={canReadAudit}
+      canReadParties={canReadParties}
+      canReadItems={canReadItems}
+      canReadAccounting={canReadAccounting}
     >
       {children}
     </AppShell>

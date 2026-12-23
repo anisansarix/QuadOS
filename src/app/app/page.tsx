@@ -122,11 +122,49 @@ export default async function AppOverviewPage() {
 
       <div className="space-y-3">
         <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
-          Coming in Phase 4
+          Masters (Active)
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { title: "Masters", desc: "Parties, unified Goods/Services catalog, and GST rules." },
+            {
+              href: "/app/masters/parties",
+              title: "Parties",
+              desc: "Customers, vendors, GSTINs, and TDS defaults.",
+            },
+            {
+              href: "/app/masters/items",
+              title: "Items & Services",
+              desc: "Unified Goods (HSN) and Services (SAC) catalog.",
+            },
+            {
+              href: "/app/masters/tax-rates",
+              title: "Tax Rates",
+              desc: "Effective-dated Indian GST slabs and splits.",
+            },
+            {
+              href: "/app/masters/gl-accounts",
+              title: "Chart of Accounts",
+              desc: "Seeded Indian SMB GL accounts and custom ledgers.",
+            },
+          ].map((item) => (
+            <Link key={item.href} href={item.href} className="block">
+              <Card className="h-full transition-colors hover:border-neutral-400">
+                <CardHeader>
+                  <CardTitle className="text-sm">{item.title}</CardTitle>
+                  <CardDescription className="text-xs">{item.desc}</CardDescription>
+                </CardHeader>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
+          Coming Next in Phase 4
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[
             { title: "GST Invoicing", desc: "Quotations, Tax Invoices, Receipts, Credit Notes." },
             { title: "Purchasing", desc: "Purchase Orders, Bills, Payments, Debit Notes, TDS." },
             { title: "Stock Ledger", desc: "Append-only weighted-average multi-warehouse ledger." },

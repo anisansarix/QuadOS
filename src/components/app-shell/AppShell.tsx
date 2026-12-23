@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BookOpen,
   Building2,
   ClipboardList,
   GitBranch,
   LayoutDashboard,
   LogOut,
   Menu,
+  Package,
+  Percent,
   Plus,
+  UserSquare2,
   Users,
   Warehouse,
   X,
@@ -40,6 +44,9 @@ export interface AppShellProps {
   hasInventoryModule: boolean;
   canReadMembers: boolean;
   canReadAudit: boolean;
+  canReadParties: boolean;
+  canReadItems: boolean;
+  canReadAccounting: boolean;
 }
 
 export function AppShell({
@@ -51,14 +58,28 @@ export function AppShell({
   hasInventoryModule,
   canReadMembers,
   canReadAudit,
+  canReadParties,
+  canReadItems,
+  canReadAccounting,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
 
-  const navItems = [
-    { href: "/app", label: "Overview", icon: LayoutDashboard, show: true },
+  const mastersItems = [
+    { href: "/app/masters/parties", label: "Parties", icon: UserSquare2, show: canReadParties },
+    { href: "/app/masters/items", label: "Items & Services", icon: Package, show: canReadItems },
+    { href: "/app/masters/tax-rates", label: "Tax Rates", icon: Percent, show: canReadAccounting },
+    {
+      href: "/app/masters/gl-accounts",
+      label: "Chart of Accounts",
+      icon: BookOpen,
+      show: canReadAccounting,
+    },
+  ].filter((item) => item.show);
+
+  const settingsItems = [
     { href: "/app/settings/company", label: "Company Settings", icon: Building2, show: true },
     { href: "/app/settings/branches", label: "Branches & GSTINs", icon: GitBranch, show: true },
     {
@@ -97,6 +118,27 @@ export function AppShell({
     await authClient.signOut();
     router.push("/sign-in");
     router.refresh();
+  }
+
+  function renderNavLink(item: { href: string; label: string; icon: typeof LayoutDashboard }) {
+    const Icon = item.icon;
+    const active = item.href === "/app" ? pathname === "/app" : pathname.startsWith(item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setDrawerOpen(false)}
+        className={cn(
+          "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+          active
+            ? "bg-neutral-900 text-neutral-50"
+            : "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950",
+        )}
+      >
+        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {item.label}
+      </Link>
+    );
   }
 
   const sidebarContent = (
@@ -146,28 +188,26 @@ export function AppShell({
 
       <Separator />
 
-      <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-1">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active =
-            item.href === "/app" ? pathname === "/app" : pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setDrawerOpen(false)}
-              className={cn(
-                "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                active
-                  ? "bg-neutral-900 text-neutral-50"
-                  : "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {item.label}
-            </Link>
-          );
-        })}
+      <nav aria-label="Workspace navigation" className="flex flex-1 flex-col gap-4 overflow-y-auto">
+        <div className="flex flex-col gap-1">
+          {renderNavLink({ href: "/app", label: "Overview", icon: LayoutDashboard })}
+        </div>
+
+        {mastersItems.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <p className="px-3 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+              Masters
+            </p>
+            {mastersItems.map(renderNavLink)}
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-1">
+          <p className="px-3 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+            Settings
+          </p>
+          {settingsItems.map(renderNavLink)}
+        </div>
       </nav>
 
       <Separator />
