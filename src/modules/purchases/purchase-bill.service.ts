@@ -1,0 +1,716 @@
+import Decimal from "decimal.js";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
+
+import type { RoundingMode } from "@/lib/gst";
+import { MONEY_SCALE, toDecimal } from "@/lib/money";
+import { getIndianFinancialYearLabel } from "@/lib/time";
+import {
+  resolveAndCalculatePurchaseLines,
+  resolveVendorBranchCompany,
+} from "@/modules/purchases/document-calc";
+import type {
+  CreatePurchaseBillInput,
+  ListPurchasesQuery,
+  UpdatePurchaseBillInput,
+} from "@/modules/purchases/schemas";
+import { recordAuditLog } from "@/server/audit";
+import type { TenantContext } from "@/server/auth/context";
+import { authorize } from "@/server/auth/permissions";
+import { withTenantTx } from "@/server/db";
+import {
+  branches,
+  companies,
+  purchaseBillLines,
+  purchaseBills,
+  warehouses,
+} from "@/server/db/schema";
+import { withIdempotency } from "@/server/finance/idempotency";
+import { recordStockMovement } from "@/server/finance/inventory";
+import {
+  postJournalEntry,
+  resolveSystemGlAccounts,
+  type JournalLineInput,
+} from "@/server/finance/ledger";
+import { allocateDocumentNumber } from "@/server/finance/sequences";
+import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+
+function isUniqueViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } };
+  return e?.code === "23505" || e?.cause?.code === "23505";
+}
+
+export async function listPurchaseBills(ctx: TenantContext, query: ListPurchasesQuery = {}) {
+  authorize(ctx, "purchase:read");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const conditions = [eq(purchaseBills.organizationId, ctx.organizationId)];
+    if (query.companyId) conditions.push(eq(purchaseBills.companyId, query.companyId));
+    if (query.vendorId) conditions.push(eq(purchaseBills.vendorId, query.vendorId));
+    if (query.status) conditions.push(eq(purchaseBills.status, query.status));
+    return tx
+      .select()
+      .from(purchaseBills)
+      .where(and(...conditions))
+      .orderBy(desc(purchaseBills.billDate), desc(purchaseBills.createdAt));
+  });
+}
+
+export async function getPurchaseBillById(ctx: TenantContext, billId: string) {
+  authorize(ctx, "purchase:read");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [bill] = await tx
+      .select()
+      .from(purchaseBills)
+      .where(
+        and(eq(purchaseBills.organizationId, ctx.organizationId), eq(purchaseBills.id, billId)),
+      )
+      .limit(1);
+    if (!bill) throw new NotFoundError("Purchase bill not found");
+
+    const lines = await tx
+      .select()
+      .from(purchaseBillLines)
+      .where(
+        and(
+          eq(purchaseBillLines.organizationId, ctx.organizationId),
+          eq(purchaseBillLines.purchaseBillId, billId),
+        ),
+      );
+    return { ...bill, lines };
+  });
+}
+
+export async function createDraftPurchaseBill(
+  ctx: TenantContext,
+  input: CreatePurchaseBillInput,
+  requestId?: string,
+  purchaseOrderId?: string | null,
+) {
+  authorize(ctx, "purchase:write");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const { company, branch, vendor } = await resolveVendorBranchCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: input.companyId,
+      branchId: input.branchId,
+      vendorId: input.vendorId,
+    });
+
+    const placeOfSupplyStateCode = input.placeOfSupplyStateCode ?? branch.stateCode;
+    const roundingMode = company.roundingMode as RoundingMode;
+    const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
+      organizationId: ctx.organizationId,
+      companyId: input.companyId,
+      vendorStateCode: vendor.stateCode,
+      placeOfSupplyStateCode,
+      roundingMode,
+      lines: input.lines,
+    });
+
+    const tdsAmount = toDecimal(input.tdsAmount ?? "0").toDecimalPlaces(
+      MONEY_SCALE,
+      Decimal.ROUND_HALF_UP,
+    );
+    const grandTotal = toDecimal(totals.grandTotal);
+    if (tdsAmount.gt(grandTotal)) {
+      throw new ValidationError("Bill TDS amount cannot exceed grand total");
+    }
+    const netPayable = grandTotal.minus(tdsAmount);
+
+    const financialYear = getIndianFinancialYearLabel(input.billDate);
+    const dueDate = input.dueDate ?? input.billDate;
+
+    const [created] = await tx
+      .insert(purchaseBills)
+      .values({
+        organizationId: ctx.organizationId,
+        companyId: input.companyId,
+        branchId: input.branchId,
+        warehouseId: input.warehouseId ?? null,
+        vendorId: input.vendorId,
+        purchaseOrderId: purchaseOrderId ?? null,
+        vendorBillNumber: input.vendorBillNumber ?? null,
+        vendorBillDate: input.vendorBillDate ?? null,
+        billDate: input.billDate,
+        dueDate,
+        financialYear,
+        status: "DRAFT",
+        paymentStatus: "UNPAID",
+        placeOfSupplyStateCode,
+        supplyType: totals.supplyType,
+        roundingMode,
+        vendorName: vendor.name,
+        vendorGstin: vendor.gstin ?? null,
+        vendorStateCode: vendor.stateCode,
+        branchGstin: branch.gstin ?? null,
+        branchStateCode: branch.stateCode,
+        vendorBillingAddress: vendor.billingAddress ?? null,
+        subtotal: totals.subtotal,
+        totalDiscount: totals.totalDiscount,
+        totalTaxable: totals.totalTaxable,
+        totalCgst: totals.totalCgst,
+        totalSgst: totals.totalSgst,
+        totalIgst: totals.totalIgst,
+        totalCess: totals.totalCess,
+        totalTax: totals.totalTax,
+        roundOff: totals.roundOff,
+        grandTotal: totals.grandTotal,
+        hsnSummary: totals.hsnSummary,
+        tdsSection: input.tdsSection ?? null,
+        tdsAmount: tdsAmount.toFixed(MONEY_SCALE),
+        netPayable: netPayable.toFixed(MONEY_SCALE),
+        balanceDue: netPayable.toFixed(MONEY_SCALE),
+        notes: input.notes ?? null,
+        terms: input.terms ?? null,
+      })
+      .returning();
+
+    const lines = await tx
+      .insert(purchaseBillLines)
+      .values(
+        resolvedLines.map((l) => ({
+          organizationId: ctx.organizationId,
+          purchaseBillId: created!.id,
+          ...l,
+        })),
+      )
+      .returning();
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "purchase_bill.draft_created",
+      entityType: "purchase_bill",
+      entityId: created!.id,
+      requestId,
+      metadata: {
+        grandTotal: created!.grandTotal,
+        tdsAmount: created!.tdsAmount,
+        netPayable: created!.netPayable,
+      },
+    });
+
+    return { ...created!, lines };
+  });
+}
+
+export async function updateDraftPurchaseBill(
+  ctx: TenantContext,
+  billId: string,
+  input: UpdatePurchaseBillInput,
+  requestId?: string,
+) {
+  authorize(ctx, "purchase:write");
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(purchaseBills)
+      .where(
+        and(eq(purchaseBills.organizationId, ctx.organizationId), eq(purchaseBills.id, billId)),
+      )
+      .for("update")
+      .limit(1);
+
+    if (!existing) throw new NotFoundError("Purchase bill not found");
+    if (existing.status === "POSTED") {
+      throw new ConflictError("Posted purchase bill is immutable. Issue a Debit Note instead.");
+    }
+
+    let totalsUpdate: Partial<typeof purchaseBills.$inferInsert> = {};
+    let nextGrandTotal = toDecimal(existing.grandTotal);
+
+    if (input.lines) {
+      const pos = input.placeOfSupplyStateCode ?? existing.placeOfSupplyStateCode;
+      const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
+        organizationId: ctx.organizationId,
+        companyId: existing.companyId,
+        vendorStateCode: existing.vendorStateCode,
+        placeOfSupplyStateCode: pos,
+        roundingMode: existing.roundingMode as RoundingMode,
+        lines: input.lines,
+      });
+
+      await tx
+        .delete(purchaseBillLines)
+        .where(
+          and(
+            eq(purchaseBillLines.organizationId, ctx.organizationId),
+            eq(purchaseBillLines.purchaseBillId, billId),
+          ),
+        );
+      await tx.insert(purchaseBillLines).values(
+        resolvedLines.map((l) => ({
+          organizationId: ctx.organizationId,
+          purchaseBillId: billId,
+          ...l,
+        })),
+      );
+      nextGrandTotal = toDecimal(totals.grandTotal);
+      totalsUpdate = {
+        placeOfSupplyStateCode: pos,
+        supplyType: totals.supplyType,
+        subtotal: totals.subtotal,
+        totalDiscount: totals.totalDiscount,
+        totalTaxable: totals.totalTaxable,
+        totalCgst: totals.totalCgst,
+        totalSgst: totals.totalSgst,
+        totalIgst: totals.totalIgst,
+        totalCess: totals.totalCess,
+        totalTax: totals.totalTax,
+        roundOff: totals.roundOff,
+        grandTotal: totals.grandTotal,
+        hsnSummary: totals.hsnSummary,
+      };
+    }
+
+    const nextTdsAmount = (
+      input.tdsAmount !== undefined ? toDecimal(input.tdsAmount) : toDecimal(existing.tdsAmount)
+    ).toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
+    if (nextTdsAmount.gt(nextGrandTotal)) {
+      throw new ValidationError("Bill TDS amount cannot exceed grand total");
+    }
+    const nextNetPayable = nextGrandTotal.minus(nextTdsAmount);
+
+    const [updated] = await tx
+      .update(purchaseBills)
+      .set({
+        ...(input.warehouseId !== undefined ? { warehouseId: input.warehouseId } : {}),
+        ...(input.vendorBillNumber !== undefined
+          ? { vendorBillNumber: input.vendorBillNumber }
+          : {}),
+        ...(input.vendorBillDate !== undefined ? { vendorBillDate: input.vendorBillDate } : {}),
+        ...(input.billDate !== undefined
+          ? {
+              billDate: input.billDate,
+              financialYear: getIndianFinancialYearLabel(input.billDate),
+            }
+          : {}),
+        ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
+        ...(input.tdsSection !== undefined ? { tdsSection: input.tdsSection } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.terms !== undefined ? { terms: input.terms } : {}),
+        ...totalsUpdate,
+        tdsAmount: nextTdsAmount.toFixed(MONEY_SCALE),
+        netPayable: nextNetPayable.toFixed(MONEY_SCALE),
+        balanceDue: nextNetPayable.toFixed(MONEY_SCALE),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(purchaseBills.organizationId, ctx.organizationId), eq(purchaseBills.id, billId)),
+      )
+      .returning();
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "purchase_bill.draft_updated",
+      entityType: "purchase_bill",
+      entityId: billId,
+      requestId,
+      metadata: { changedFields: Object.keys(input) },
+    });
+
+    return updated!;
+  });
+}
+
+export async function postPurchaseBill(
+  ctx: TenantContext,
+  billId: string,
+  idempotencyKey: string,
+  requestId?: string,
+) {
+  authorize(ctx, "purchase:post");
+
+  return withTenantTx(ctx.organizationId, async (tx) =>
+    withIdempotency(tx, {
+      organizationId: ctx.organizationId,
+      operation: "purchase_bill.post",
+      idempotencyKey,
+      payload: { billId },
+      responseStatus: 200,
+      execute: async () => {
+        const [bill] = await tx
+          .select()
+          .from(purchaseBills)
+          .where(
+            and(eq(purchaseBills.organizationId, ctx.organizationId), eq(purchaseBills.id, billId)),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!bill) throw new NotFoundError("Purchase bill not found");
+        if (bill.status === "POSTED") {
+          throw new ConflictError("Purchase bill is already posted");
+        }
+
+        if (bill.vendorBillNumber) {
+          const [dup] = await tx
+            .select({ id: purchaseBills.id })
+            .from(purchaseBills)
+            .where(
+              and(
+                eq(purchaseBills.organizationId, ctx.organizationId),
+                eq(purchaseBills.companyId, bill.companyId),
+                eq(purchaseBills.vendorId, bill.vendorId),
+                eq(purchaseBills.vendorBillNumber, bill.vendorBillNumber),
+                eq(purchaseBills.status, "POSTED"),
+                ne(purchaseBills.id, bill.id),
+              ),
+            )
+            .limit(1);
+          if (dup) {
+            throw new ConflictError("DUPLICATE_VENDOR_BILL_NUMBER", {
+              vendorBillNumber: bill.vendorBillNumber,
+            });
+          }
+        }
+
+        const [company] = await tx
+          .select()
+          .from(companies)
+          .where(
+            and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, bill.companyId)),
+          )
+          .limit(1);
+        if (!company) throw new NotFoundError("Company not found");
+
+        const [branch] = await tx
+          .select()
+          .from(branches)
+          .where(
+            and(eq(branches.organizationId, ctx.organizationId), eq(branches.id, bill.branchId)),
+          )
+          .limit(1);
+        if (!branch) throw new NotFoundError("Branch not found");
+
+        const lines = await tx
+          .select()
+          .from(purchaseBillLines)
+          .where(
+            and(
+              eq(purchaseBillLines.organizationId, ctx.organizationId),
+              eq(purchaseBillLines.purchaseBillId, billId),
+            ),
+          );
+
+        if (lines.length === 0) {
+          throw new ConflictError("Cannot post a purchase bill with no line items");
+        }
+
+        // Re-validate and recalculate Input GST & totals server-side
+        const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
+          organizationId: ctx.organizationId,
+          companyId: bill.companyId,
+          vendorStateCode: bill.vendorStateCode,
+          placeOfSupplyStateCode: bill.placeOfSupplyStateCode,
+          roundingMode: bill.roundingMode as RoundingMode,
+          lines: lines.map((l) => ({
+            itemId: l.itemId,
+            itemType: l.itemType as "GOODS" | "SERVICE",
+            warehouseId: l.warehouseId,
+            description: l.description,
+            hsnSacCode: l.hsnSacCode,
+            unitOfMeasure: l.unitOfMeasure,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            discountAmount: l.discountAmount,
+            taxRateId: l.taxRateId,
+          })),
+        });
+
+        const grandTotal = toDecimal(totals.grandTotal);
+        const tdsAmount = toDecimal(bill.tdsAmount).toDecimalPlaces(
+          MONEY_SCALE,
+          Decimal.ROUND_HALF_UP,
+        );
+        if (tdsAmount.gt(grandTotal)) {
+          throw new ValidationError("Bill TDS amount cannot exceed grand total");
+        }
+        const netPayable = grandTotal.minus(tdsAmount);
+
+        const seq = await allocateDocumentNumber(tx, {
+          organizationId: ctx.organizationId,
+          companyId: bill.companyId,
+          branchId: bill.branchId,
+          documentType: "PURCHASE_BILL",
+          documentDate: bill.billDate,
+          customPrefix: "PB",
+        });
+
+        let defaultWarehouseId = bill.warehouseId;
+        if (!defaultWarehouseId && company.moduleFlags?.inventory) {
+          const [wh] = await tx
+            .select({ id: warehouses.id })
+            .from(warehouses)
+            .where(
+              and(
+                eq(warehouses.organizationId, ctx.organizationId),
+                eq(warehouses.companyId, bill.companyId),
+                eq(warehouses.isDefault, true),
+              ),
+            )
+            .limit(1);
+          defaultWarehouseId = wh?.id ?? null;
+        }
+
+        let inventoryTotal = new Decimal(0);
+        let expenseTotal = new Decimal(0);
+
+        for (let i = 0; i < lines.length; i++) {
+          const existingLine = lines[i]!;
+          const calcLine = resolvedLines[i]!;
+          const taxable = toDecimal(calcLine.taxableAmount);
+          const cess = toDecimal(calcLine.cessAmount);
+
+          const isTrackedInventory =
+            Boolean(company.moduleFlags?.inventory) &&
+            calcLine.itemType === "GOODS" &&
+            calcLine.trackInventorySnapshot &&
+            Boolean(calcLine.itemId);
+
+          if (isTrackedInventory) {
+            const targetWhId = existingLine.warehouseId ?? defaultWarehouseId;
+            if (!targetWhId) {
+              throw new ConflictError("No warehouse configured for inventory-tracked line item");
+            }
+            const qty = toDecimal(calcLine.quantity);
+            const effectiveUnitCost = taxable
+              .dividedBy(qty)
+              .toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
+
+            const movement = await recordStockMovement(tx, {
+              organizationId: ctx.organizationId,
+              companyId: bill.companyId,
+              warehouseId: targetWhId,
+              itemId: calcLine.itemId!,
+              movementDate: bill.billDate,
+              sourceDocType: "PURCHASE_BILL",
+              sourceDocId: bill.id,
+              sourceLineId: existingLine.id,
+              qtyDelta: qty.toFixed(MONEY_SCALE),
+              unitCost: effectiveUnitCost.toFixed(MONEY_SCALE),
+              createdByUserId: ctx.user.id,
+            });
+            const actualValueIn = toDecimal(movement.valueDelta);
+            inventoryTotal = inventoryTotal.plus(actualValueIn);
+
+            // Any sub-paisa rounding difference between taxable & qty*effectiveUnitCost + cess goes to PURCHASE_EXPENSE
+            const diff = taxable.minus(actualValueIn);
+            if (!diff.isZero() || cess.gt(0)) {
+              expenseTotal = expenseTotal.plus(diff).plus(cess);
+            }
+
+            await tx
+              .update(purchaseBillLines)
+              .set({
+                landedUnitCost: movement.unitCost,
+                taxableAmount: calcLine.taxableAmount,
+                cgstAmount: calcLine.cgstAmount,
+                sgstAmount: calcLine.sgstAmount,
+                igstAmount: calcLine.igstAmount,
+                cessAmount: calcLine.cessAmount,
+                lineTotal: calcLine.lineTotal,
+              })
+              .where(
+                and(
+                  eq(purchaseBillLines.organizationId, ctx.organizationId),
+                  eq(purchaseBillLines.id, existingLine.id),
+                ),
+              );
+          } else {
+            expenseTotal = expenseTotal.plus(taxable).plus(cess);
+            await tx
+              .update(purchaseBillLines)
+              .set({
+                taxableAmount: calcLine.taxableAmount,
+                cgstAmount: calcLine.cgstAmount,
+                sgstAmount: calcLine.sgstAmount,
+                igstAmount: calcLine.igstAmount,
+                cessAmount: calcLine.cessAmount,
+                lineTotal: calcLine.lineTotal,
+              })
+              .where(
+                and(
+                  eq(purchaseBillLines.organizationId, ctx.organizationId),
+                  eq(purchaseBillLines.id, existingLine.id),
+                ),
+              );
+          }
+        }
+
+        const requiredRoles: string[] = [];
+        if (inventoryTotal.gt(0)) requiredRoles.push("INVENTORY");
+        if (!expenseTotal.isZero()) requiredRoles.push("PURCHASE_EXPENSE");
+        if (toDecimal(totals.totalCgst).gt(0)) requiredRoles.push("CGST_INPUT");
+        if (toDecimal(totals.totalSgst).gt(0)) requiredRoles.push("SGST_INPUT");
+        if (toDecimal(totals.totalIgst).gt(0)) requiredRoles.push("IGST_INPUT");
+        if (!toDecimal(totals.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
+        if (tdsAmount.gt(0)) requiredRoles.push("TDS_PAYABLE");
+        if (netPayable.gt(0)) requiredRoles.push("AP");
+
+        const glMap = await resolveSystemGlAccounts(tx, {
+          organizationId: ctx.organizationId,
+          companyId: bill.companyId,
+          roles: requiredRoles,
+        });
+
+        const journalLinesInput: JournalLineInput[] = [];
+        if (inventoryTotal.gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("INVENTORY")!,
+            debit: inventoryTotal.toFixed(MONEY_SCALE),
+            description: `Inventory stock-in - ${seq.documentNumber}`,
+          });
+        }
+        if (expenseTotal.gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("PURCHASE_EXPENSE")!,
+            debit: expenseTotal.toFixed(MONEY_SCALE),
+            description: `Purchase / service expense - ${seq.documentNumber}`,
+          });
+        } else if (expenseTotal.lt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("PURCHASE_EXPENSE")!,
+            credit: expenseTotal.abs().toFixed(MONEY_SCALE),
+            description: `Cost rounding adj - ${seq.documentNumber}`,
+          });
+        }
+        if (toDecimal(totals.totalCgst).gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("CGST_INPUT")!,
+            debit: totals.totalCgst,
+            description: `Input CGST - ${seq.documentNumber}`,
+          });
+        }
+        if (toDecimal(totals.totalSgst).gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("SGST_INPUT")!,
+            debit: totals.totalSgst,
+            description: `Input SGST - ${seq.documentNumber}`,
+          });
+        }
+        if (toDecimal(totals.totalIgst).gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("IGST_INPUT")!,
+            debit: totals.totalIgst,
+            description: `Input IGST - ${seq.documentNumber}`,
+          });
+        }
+        const roundOff = toDecimal(totals.roundOff);
+        if (roundOff.gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("ROUNDING_ADJUSTMENT")!,
+            debit: roundOff.toFixed(MONEY_SCALE),
+            description: `Round off - ${seq.documentNumber}`,
+          });
+        } else if (roundOff.lt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("ROUNDING_ADJUSTMENT")!,
+            credit: roundOff.abs().toFixed(MONEY_SCALE),
+            description: `Round off - ${seq.documentNumber}`,
+          });
+        }
+        if (tdsAmount.gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("TDS_PAYABLE")!,
+            partyId: bill.vendorId,
+            credit: tdsAmount.toFixed(MONEY_SCALE),
+            description: `TDS ${bill.tdsSection ?? ""} - ${seq.documentNumber}`.trim(),
+          });
+        }
+        if (netPayable.gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("AP")!,
+            partyId: bill.vendorId,
+            credit: netPayable.toFixed(MONEY_SCALE),
+            description: `Bill ${seq.documentNumber}`,
+          });
+        }
+
+        const journal = await postJournalEntry(tx, {
+          organizationId: ctx.organizationId,
+          companyId: bill.companyId,
+          branchId: bill.branchId,
+          entryDate: bill.billDate,
+          sourceDocType: "PURCHASE_BILL",
+          sourceDocId: bill.id,
+          narration: `Posted Purchase Bill ${seq.documentNumber}`,
+          createdByUserId: ctx.user.id,
+          lines: journalLinesInput,
+        });
+
+        try {
+          const [posted] = await tx
+            .update(purchaseBills)
+            .set({
+              billNumber: seq.documentNumber,
+              financialYear: seq.financialYear,
+              status: "POSTED",
+              paymentStatus: netPayable.isZero() ? "PAID" : "UNPAID",
+              branchGstin: branch.gstin ?? null,
+              branchStateCode: branch.stateCode,
+              subtotal: totals.subtotal,
+              totalDiscount: totals.totalDiscount,
+              totalTaxable: totals.totalTaxable,
+              totalCgst: totals.totalCgst,
+              totalSgst: totals.totalSgst,
+              totalIgst: totals.totalIgst,
+              totalCess: totals.totalCess,
+              totalTax: totals.totalTax,
+              roundOff: totals.roundOff,
+              grandTotal: totals.grandTotal,
+              hsnSummary: totals.hsnSummary,
+              netPayable: netPayable.toFixed(MONEY_SCALE),
+              balanceDue: netPayable.toFixed(MONEY_SCALE),
+              journalEntryId: journal.journalEntryId,
+              postedAt: sql`NOW()`,
+              postedByUserId: ctx.user.id,
+              updatedAt: sql`NOW()`,
+            })
+            .where(
+              and(
+                eq(purchaseBills.organizationId, ctx.organizationId),
+                eq(purchaseBills.id, bill.id),
+              ),
+            )
+            .returning();
+
+          await recordAuditLog(tx, {
+            organizationId: ctx.organizationId,
+            actorUserId: ctx.user.id,
+            action: "purchase_bill.posted",
+            entityType: "purchase_bill",
+            entityId: bill.id,
+            requestId,
+            metadata: {
+              billNumber: seq.documentNumber,
+              grandTotal: posted!.grandTotal,
+              tdsAmount: posted!.tdsAmount,
+              netPayable: posted!.netPayable,
+              journalEntryId: journal.journalEntryId,
+            },
+          });
+
+          return {
+            resourceId: bill.id,
+            result: {
+              billId: posted!.id,
+              billNumber: posted!.billNumber!,
+              journalEntryId: journal.journalEntryId,
+              grandTotal: posted!.grandTotal,
+              tdsAmount: posted!.tdsAmount,
+              netPayable: posted!.netPayable,
+              status: posted!.status,
+            },
+          };
+        } catch (err) {
+          if (isUniqueViolation(err)) {
+            throw new ConflictError("DUPLICATE_VENDOR_BILL_NUMBER", {
+              vendorBillNumber: bill.vendorBillNumber,
+            });
+          }
+          throw err;
+        }
+      },
+    }),
+  );
+}

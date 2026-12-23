@@ -64,6 +64,20 @@
       "when": 1798044460117,
       "tag": "0008_enable_rls_ledger_and_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798045577079,
+      "tag": "0009_add_purchases_p2p",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798045582460,
+      "tag": "0010_enable_rls_purchases",
+      "breakpoints": true
     }
   ]
 }
