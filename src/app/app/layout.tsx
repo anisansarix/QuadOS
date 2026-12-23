@@ -34,6 +34,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const canReadParties = ctx.permissions.includes("party:read");
   const canReadItems = ctx.permissions.includes("item:read");
   const canReadAccounting = ctx.permissions.includes("accounting:read");
+  const canReadSales = ctx.permissions.includes("sales:read");
+  const canReadCompany = ctx.permissions.includes("company:read");
 
   return (
     <AppShell
@@ -47,6 +49,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       canReadParties={canReadParties}
       canReadItems={canReadItems}
       canReadAccounting={canReadAccounting}
+      canReadSales={canReadSales}
+      canReadCompany={canReadCompany}
     >
       {children}
     </AppShell>

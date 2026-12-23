@@ -6,13 +6,19 @@ import {
   BookOpen,
   Building2,
   ClipboardList,
+  FileMinus2,
+  FileSpreadsheet,
+  FileText,
   GitBranch,
   LayoutDashboard,
   LogOut,
   Menu,
   Package,
+  Palette,
   Percent,
   Plus,
+  ReceiptIndianRupee,
+  ShoppingBag,
   UserSquare2,
   Users,
   Warehouse,
@@ -47,6 +53,8 @@ export interface AppShellProps {
   canReadParties: boolean;
   canReadItems: boolean;
   canReadAccounting: boolean;
+  canReadSales: boolean;
+  canReadCompany: boolean;
 }
 
 export function AppShell({
@@ -61,6 +69,8 @@ export function AppShell({
   canReadParties,
   canReadItems,
   canReadAccounting,
+  canReadSales,
+  canReadCompany,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -79,8 +89,37 @@ export function AppShell({
     },
   ].filter((item) => item.show);
 
+  const salesItems = [
+    { href: "/app/sales/quotations", label: "Quotations", icon: FileText, show: canReadSales },
+    { href: "/app/sales/orders", label: "Sales Orders", icon: ShoppingBag, show: canReadSales },
+    {
+      href: "/app/sales/invoices",
+      label: "Tax Invoices",
+      icon: FileSpreadsheet,
+      show: canReadSales,
+    },
+    {
+      href: "/app/sales/credit-notes",
+      label: "Credit Notes",
+      icon: FileMinus2,
+      show: canReadSales,
+    },
+    {
+      href: "/app/sales/receipts",
+      label: "Receipts",
+      icon: ReceiptIndianRupee,
+      show: canReadSales,
+    },
+  ].filter((item) => item.show);
+
   const settingsItems = [
     { href: "/app/settings/company", label: "Company Settings", icon: Building2, show: true },
+    {
+      href: "/app/settings/pdf",
+      label: "Invoice PDF Template",
+      icon: Palette,
+      show: canReadCompany,
+    },
     { href: "/app/settings/branches", label: "Branches & GSTINs", icon: GitBranch, show: true },
     {
       href: "/app/settings/warehouses",
@@ -192,6 +231,15 @@ export function AppShell({
         <div className="flex flex-col gap-1">
           {renderNavLink({ href: "/app", label: "Overview", icon: LayoutDashboard })}
         </div>
+
+        {salesItems.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <p className="px-3 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+              Sales
+            </p>
+            {salesItems.map(renderNavLink)}
+          </div>
+        ) : null}
 
         {mastersItems.length > 0 ? (
           <div className="flex flex-col gap-1">

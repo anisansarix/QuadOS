@@ -161,13 +161,67 @@ export default async function AppOverviewPage() {
 
       <div className="space-y-3">
         <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
-          Coming Next in Phase 4
+          Sales &amp; Order-to-Cash (Active)
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[
-            { title: "GST Invoicing", desc: "Quotations, Tax Invoices, Receipts, Credit Notes." },
-            { title: "Purchasing", desc: "Purchase Orders, Bills, Payments, Debit Notes, TDS." },
-            { title: "Stock Ledger", desc: "Append-only weighted-average multi-warehouse ledger." },
+            {
+              href: "/app/sales/quotations",
+              title: "Quotations",
+              desc: "GST-calculated proposals convertible to orders or invoices.",
+            },
+            {
+              href: "/app/sales/orders",
+              title: "Sales Orders",
+              desc: "Track confirmed customer orders and convert to tax invoices.",
+            },
+            {
+              href: "/app/sales/invoices",
+              title: "GST Tax Invoices",
+              desc: "Immutable sequential invoices with PDF download & ledger posting.",
+            },
+            {
+              href: "/app/sales/credit-notes",
+              title: "Credit Notes",
+              desc: "Post GST reversals with optional warehouse restocking.",
+            },
+            {
+              href: "/app/sales/receipts",
+              title: "Receipts & TDS",
+              desc: "Record customer payments with optional manual TDS deduction.",
+            },
+            {
+              href: "/app/settings/pdf",
+              title: "Invoice PDF Template",
+              desc: "Customize brand color, logo, bank details, and UPI QR code.",
+            },
+          ].map((item) => (
+            <Link key={item.href} href={item.href} className="block">
+              <Card className="h-full transition-colors hover:border-neutral-400">
+                <CardHeader>
+                  <CardTitle className="text-sm">{item.title}</CardTitle>
+                  <CardDescription className="text-xs">{item.desc}</CardDescription>
+                </CardHeader>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="text-sm font-medium tracking-wide text-neutral-500 uppercase">
+          Coming Next in Phase 4
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[
+            {
+              title: "Procure-to-Pay (Phase 4.3)",
+              desc: "Purchase Orders, Purchase Bills, Payments Made, Debit Notes & TDS.",
+            },
+            {
+              title: "Opening Balances & Reports (Phase 4.4)",
+              desc: "Cutover vouchers, Party Ledger, Aging, GST Registers & Stock Summary.",
+            },
           ].map((item) => (
             <Card key={item.title} className="bg-neutral-50/70">
               <CardHeader>
