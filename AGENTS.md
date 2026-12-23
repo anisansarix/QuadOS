@@ -25,6 +25,7 @@
 - **Line endings:** `.gitattributes` enforces LF for code, config, SQL, Markdown, and Docker files.
 - **Engineering standards:** See `.agents/rules/quados-engineering.md` (loaded on relevant engineering tasks).
 - **ADR creation:** Use `.agents/skills/adr-writer/SKILL.md`.
+- **Operational skills:** Use `.agents/skills/db-migration/SKILL.md`, `.agents/skills/tdd-and-verification/SKILL.md`, and `.agents/skills/security-review/SKILL.md`.
 
 ## Key Documentation References
 

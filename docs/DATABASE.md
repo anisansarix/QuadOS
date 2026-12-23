@@ -105,5 +105,5 @@ All posted documents store **snapshotted** party details, GSTIN, Place of Supply
 
 - All schema changes are committed as reviewed Drizzle SQL migrations in Git.
 - Follow **expand-and-contract** for breaking column changes (add nullable -> backfill -> enforce -> drop later) so rolling deploys do not break running containers.
-- Every new tenant-owned table migration **must** include `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, its policy, and explicit `quados_app` grants in the same migration PR.
+- Every tenant-owned table migration **must** include `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, **both** the fail-closed `quados_app` tenant policy (`USING` and `WITH CHECK`) **and** the explicit `FOR ALL TO "quados_migrator"` owner policy (since `FORCE ROW LEVEL SECURITY` also applies to table owners), plus explicit `quados_app` grants in the same migration PR.
 - Never edit or squash an already-applied migration; create a new forward migration.

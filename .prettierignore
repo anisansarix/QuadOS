@@ -5,6 +5,7 @@ coverage/
 package-lock.json
 pnpm-lock.yaml
 next-env.d.ts
+drizzle/meta/
 docs/
 .agents/
 *.md

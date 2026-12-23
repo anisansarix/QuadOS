@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-build:
+    name: Quality, RLS Tests, Build & E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_superuser_ephemeral_pw
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      CI: "true"
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      TEST_DATABASE_MIGRATION_URL: postgresql://quados_migrator:ci_migrator_ephemeral_pw@127.0.0.1:5432/quados_test
+      TEST_DATABASE_URL: postgresql://quados_app:ci_app_ephemeral_pw@127.0.0.1:5432/quados_test
+      DATABASE_URL: postgresql://quados_app:ci_app_ephemeral_pw@127.0.0.1:5432/quados_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure PostgreSQL client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          psql --version
+
+      - name: Bootstrap dual PostgreSQL roles and quados_test
+        env:
+          PGPASSWORD: ci_superuser_ephemeral_pw
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE quados_migrator LOGIN PASSWORD 'ci_migrator_ephemeral_pw';
+          CREATE ROLE quados_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'ci_app_ephemeral_pw';
+          CREATE DATABASE quados_test OWNER quados_migrator;
+          SQL
+          psql -h 127.0.0.1 -U postgres -d quados_test -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT USAGE ON SCHEMA public TO quados_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE quados_migrator IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO quados_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE quados_migrator IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO quados_app;
+          SQL
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Run migrations on quados_test (initial + idempotency)
+        run: |
+          npm run db:migrate:test
+          npm run db:migrate:test
+
+      - name: Run PostgreSQL 16 RLS integration tests
+        run: npm run test:integration
+
+      - name: Build production standalone app
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E smoke tests
+        run: npm run test:e2e
+
+      - name: Audit production dependencies (blocking)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit all dependencies including dev (advisory)
+        run: npm audit --audit-level=high || true
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
