@@ -56,6 +56,7 @@ services:
       APP_URL: ${APP_URL:-http://127.0.0.1:3000}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://127.0.0.1:3000}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET (min 32 chars) in your .env file}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_DIR: /app/.quados-storage
       S3_BUCKET: ${S3_BUCKET:-}
@@ -94,10 +95,26 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://quados_app:${QUADOS_APP_PASSWORD:?Set QUADOS_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-quados}
+      APP_URL: ${APP_URL:-http://127.0.0.1:3000}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://127.0.0.1:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET (min 32 chars) in your .env file}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_DIR: /app/.quados-storage
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
       EMAIL_FROM: ${EMAIL_FROM:-noreply@quados.local}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
       JOBS_IN_PROCESS: "true"
     volumes:
       - quados_storage:/app/.quados-storage

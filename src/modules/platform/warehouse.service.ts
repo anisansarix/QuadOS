@@ -61,6 +61,19 @@ export async function createWarehouse(
         }
       }
 
+      if (input.isDefault) {
+        await tx
+          .update(warehouses)
+          .set({ isDefault: false, updatedAt: new Date() })
+          .where(
+            and(
+              eq(warehouses.organizationId, ctx.organizationId),
+              eq(warehouses.companyId, input.companyId),
+              eq(warehouses.isDefault, true),
+            ),
+          );
+      }
+
       const [created] = await tx
         .insert(warehouses)
         .values({
@@ -135,6 +148,19 @@ export async function updateWarehouse(
         if (!branch) {
           throw new NotFoundError("Branch not found in the warehouse's company");
         }
+      }
+
+      if (input.isDefault === true && !existing.isDefault) {
+        await tx
+          .update(warehouses)
+          .set({ isDefault: false, updatedAt: new Date() })
+          .where(
+            and(
+              eq(warehouses.organizationId, ctx.organizationId),
+              eq(warehouses.companyId, existing.companyId),
+              eq(warehouses.isDefault, true),
+            ),
+          );
       }
 
       const [updated] = await tx

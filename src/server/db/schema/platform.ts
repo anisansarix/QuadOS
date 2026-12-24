@@ -57,7 +57,10 @@ export const branches = pgTable(
       .on(table.organizationId, table.companyId)
       .where(sql`${table.isDefault} = true`),
     index("branches_organization_id_idx").on(table.organizationId),
-    check("branches_state_code_check", sql`${table.stateCode} ~ '^[0-3][0-9]$'`),
+    check(
+      "branches_state_code_check",
+      sql`${table.stateCode} ~ '^[0-3][0-9]$' OR ${table.stateCode} = '97'`,
+    ),
     check(
       "branches_gstin_format_check",
       sql`${table.gstin} IS NULL OR ${table.gstin} ~ '^[0-9A-Z]{15}$'`,
@@ -100,6 +103,9 @@ export const warehouses = pgTable(
       columns: [table.organizationId, table.branchId],
       foreignColumns: [branches.organizationId, branches.id],
     }).onDelete("restrict"),
+    uniqueIndex("warehouses_default_per_company_idx")
+      .on(table.organizationId, table.companyId)
+      .where(sql`${table.isDefault} = true`),
     index("warehouses_organization_id_idx").on(table.organizationId),
   ],
 );

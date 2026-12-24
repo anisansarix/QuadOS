@@ -5,6 +5,7 @@ import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
 import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
+  assertWarehousesInCompany,
   resolveAndCalculateSalesLines,
   resolvePartyBranchCompany,
 } from "@/modules/sales/document-calc";
@@ -100,6 +101,12 @@ export async function createDraftCreditNote(
       companyId: invoice.companyId,
       branchId: invoice.branchId,
       customerId: invoice.customerId,
+    });
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: invoice.companyId,
+      warehouseIds: [input.warehouseId, ...input.lines.map((l) => l.warehouseId)],
     });
 
     const roundingMode = invoice.roundingMode as RoundingMode;
@@ -373,6 +380,7 @@ export async function postCreditNote(
         if (toDecimal(note.totalCgst).gt(0)) requiredRoles.push("CGST_OUTPUT");
         if (toDecimal(note.totalSgst).gt(0)) requiredRoles.push("SGST_OUTPUT");
         if (toDecimal(note.totalIgst).gt(0)) requiredRoles.push("IGST_OUTPUT");
+        if (toDecimal(note.totalCess).gt(0)) requiredRoles.push("CESS_OUTPUT");
         if (!toDecimal(note.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
         if (totalRestockCost.gt(0)) requiredRoles.push("INVENTORY", "COGS");
 
@@ -424,6 +432,13 @@ export async function postCreditNote(
             glAccountId: glMap.get("IGST_OUTPUT")!,
             debit: note.totalIgst,
             description: `Output IGST reversal - ${seq.documentNumber}`,
+          });
+        }
+        if (toDecimal(note.totalCess).gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("CESS_OUTPUT")!,
+            debit: note.totalCess,
+            description: `Output GST Cess reversal - ${seq.documentNumber}`,
           });
         }
         const roundOff = toDecimal(note.roundOff);

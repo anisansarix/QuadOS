@@ -15,7 +15,13 @@ if (!testAppUrl || !testMigratorUrl) {
 }
 process.env.DATABASE_URL = testAppUrl;
 
-import { createItem, createParty, listGlAccounts, listTaxRates } from "@/modules/masters";
+import {
+  createItem,
+  createParty,
+  createTaxRate,
+  listGlAccounts,
+  listTaxRates,
+} from "@/modules/masters";
 import { onboardOrganization } from "@/modules/platform";
 import {
   convertPurchaseOrderToBill,
@@ -671,5 +677,71 @@ describe("Phase 4.3a Procure-to-Pay financial integrity (quados_test as quados_a
     }
     expect(fkErr).toBeTruthy();
     expect(["23502", "23503"]).toContain(getPgErrorCode(fkErr));
+  });
+
+  it("5. v1.0.1 regressions: Cess-bearing purchase bill posts to CESS_INPUT & payment journal traces payment.id", async () => {
+    const cessTaxRate = await createTaxRate(ownerACtx, {
+      companyId: companyAId,
+      code: `GST_28_CESS_12_${runSuffix.slice(0, 6)}`,
+      name: "GST 28% + 12% Cess",
+      taxType: "GST",
+      ratePercent: "28.000",
+      cgstPercent: "14.000",
+      sgstPercent: "14.000",
+      igstPercent: "28.000",
+      cessPercent: "12.000",
+      effectiveFrom: "2026-04-01",
+      isDefault: false,
+      isActive: true,
+    });
+
+    const cessBillDraft = await createDraftPurchaseBill(ownerACtx, {
+      companyId: companyAId,
+      branchId: branchAId,
+      vendorId: vendorInterId,
+      vendorBillNumber: "MH-CESS-001",
+      billDate: "2026-06-26",
+      tdsAmount: "0.0000",
+      lines: [
+        {
+          itemType: "SERVICE",
+          description: "Cess-bearing supply",
+          hsnSacCode: "9983",
+          unitOfMeasure: "JOB",
+          quantity: "1",
+          unitPrice: "1000.0000",
+          discountAmount: "0.0000",
+          taxRateId: cessTaxRate.id,
+        },
+      ],
+    });
+    const cessBillPosted = await postPurchaseBill(
+      ownerACtx,
+      cessBillDraft.id,
+      `post-cess-bill-${runSuffix}`,
+    );
+    const jCess = await readJournalByRole(orgAId, cessBillPosted.result.journalEntryId);
+    expect(jCess.byRole.get("PURCHASE_EXPENSE")?.debit.toFixed(4)).toBe("1000.0000");
+    expect(jCess.byRole.get("IGST_INPUT")?.debit.toFixed(4)).toBe("280.0000");
+    expect(jCess.byRole.get("CESS_INPUT")?.debit.toFixed(4)).toBe("120.0000");
+    expect(jCess.byRole.get("AP")?.credit.toFixed(4)).toBe("1400.0000");
+
+    const pay = await recordPaymentMade(
+      ownerACtx,
+      {
+        companyId: companyAId,
+        branchId: branchAId,
+        vendorId: vendorInterId,
+        paymentDate: "2026-06-27",
+        paymentMode: "BANK_TRANSFER",
+        netAmount: "1400.0000",
+        tdsAmount: "0.0000",
+        overrideTdsGuard: false,
+        allocations: [{ purchaseBillId: cessBillDraft.id, amount: "1400.0000" }],
+      },
+      `pay-cess-bill-${runSuffix}`,
+    );
+    const jPay = await readJournalByRole(orgAId, pay.result.journalEntryId);
+    expect(jPay.entry.sourceDocId).toBe(pay.result.paymentId);
   });
 });

@@ -15,20 +15,29 @@ if (!testAppUrl || !testMigratorUrl) {
 }
 process.env.DATABASE_URL = testAppUrl;
 
-import { createItem, createParty, listGlAccounts, listTaxRates } from "@/modules/masters";
-import { onboardOrganization } from "@/modules/platform";
+import {
+  createItem,
+  createParty,
+  createTaxRate,
+  listGlAccounts,
+  listTaxRates,
+} from "@/modules/masters";
+import { createBranch, createWarehouse, onboardOrganization } from "@/modules/platform";
 import {
   convertQuotation,
   convertSalesOrderToInvoice,
   createDraftCreditNote,
   createDraftInvoice,
   createQuotation,
+  createSalesOrder,
   getInvoiceById,
+  getSalesOrderById,
   listInvoices,
   postCreditNote,
   postSalesInvoice,
   recordPaymentReceipt,
   updateDraftInvoice,
+  updateSalesOrder,
 } from "@/modules/sales";
 import { createAuth } from "@/server/auth";
 import type { TenantContext } from "@/server/auth/context";
@@ -43,7 +52,13 @@ import {
   stockLedgerEntries,
 } from "@/server/db/schema";
 import { recordStockMovement } from "@/server/finance/inventory";
-import { ConflictError, ForbiddenError, getPgErrorCode, NotFoundError } from "@/server/http/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  getPgErrorCode,
+  NotFoundError,
+  ValidationError,
+} from "@/server/http/errors";
 
 describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quados_app)", () => {
   const migratorPool = new Pool({ connectionString: testMigratorUrl, max: 2 });
@@ -529,5 +544,235 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
     await expect(getInvoiceById(ownerBCtx, postedMixedInvoiceId)).rejects.toBeInstanceOf(
       NotFoundError,
     );
+  });
+
+  it("5. v1.0.1 regressions: GST Cess journals, updateSalesOrder lines, duplicate allocation, journal sourceDocId, and cross-company guards", async () => {
+    // 5a. Cess-bearing Sales Invoice (28% GST + 12% Cess) & Credit Note post cleanly to CESS_OUTPUT
+    const cessTaxRate = await createTaxRate(ownerACtx, {
+      companyId: companyAId,
+      code: `GST_28_CESS_12_${runSuffix.slice(0, 6)}`,
+      name: "GST 28% + 12% Cess",
+      taxType: "GST",
+      ratePercent: "28.000",
+      cgstPercent: "14.000",
+      sgstPercent: "14.000",
+      igstPercent: "28.000",
+      cessPercent: "12.000",
+      effectiveFrom: "2026-04-01",
+      isDefault: false,
+      isActive: true,
+    });
+
+    const cessInvDraft = await createDraftInvoice(ownerACtx, {
+      companyId: companyAId,
+      branchId: branchAId,
+      customerId: customerInterId,
+      invoiceDate: "2026-05-27",
+      lines: [
+        {
+          itemType: "SERVICE",
+          description: "Luxury Advisory Service",
+          hsnSacCode: "9983",
+          unitOfMeasure: "NOS",
+          quantity: "1",
+          unitPrice: "1000.00",
+          discountAmount: "0.00",
+          taxRateId: cessTaxRate.id,
+        },
+      ],
+    });
+    const cessInvPosted = await postSalesInvoice(
+      ownerACtx,
+      cessInvDraft.id,
+      `cess-inv-${runSuffix}`,
+    );
+    const glAccountsA = await listGlAccounts(ownerACtx, { companyId: companyAId });
+    const roleById = new Map(glAccountsA.map((a) => [a.id, a.systemRole]));
+
+    const invJournalLines = await withTenantTx(orgAId, (tx) =>
+      tx
+        .select()
+        .from(journalLines)
+        .where(eq(journalLines.journalEntryId, cessInvPosted.result.journalEntryId)),
+    );
+    const cessOutInvLine = invJournalLines.find(
+      (l) => roleById.get(l.glAccountId) === "CESS_OUTPUT",
+    );
+    expect(cessOutInvLine?.credit).toBe("120.0000");
+
+    const cessCnDraft = await createDraftCreditNote(ownerACtx, {
+      salesInvoiceId: cessInvDraft.id,
+      creditNoteDate: "2026-05-28",
+      reason: "Cess credit note adjustment",
+      restockItems: false,
+      lines: [
+        {
+          itemType: "SERVICE",
+          description: "Luxury Advisory Service",
+          hsnSacCode: "9983",
+          unitOfMeasure: "NOS",
+          quantity: "1",
+          unitPrice: "500.00",
+          discountAmount: "0.00",
+          taxRateId: cessTaxRate.id,
+        },
+      ],
+    });
+    const cessCnPosted = await postCreditNote(ownerACtx, cessCnDraft.id, `cess-cn-${runSuffix}`);
+    const cnJournalLines = await withTenantTx(orgAId, (tx) =>
+      tx
+        .select()
+        .from(journalLines)
+        .where(eq(journalLines.journalEntryId, cessCnPosted.result.journalEntryId)),
+    );
+    const cessOutCnLine = cnJournalLines.find((l) => roleById.get(l.glAccountId) === "CESS_OUTPUT");
+    expect(cessOutCnLine?.debit).toBe("60.0000");
+
+    // 5b. updateSalesOrder updates lines and recalculates totals on DRAFT sales orders
+    const so = await createSalesOrder(ownerACtx, {
+      companyId: companyAId,
+      branchId: branchAId,
+      customerId: customerInterId,
+      orderDate: "2026-05-27",
+      lines: [
+        {
+          itemId: serviceItemId,
+          itemType: "SERVICE",
+          quantity: "1",
+          unitPrice: "500.00",
+          discountAmount: "0.00",
+          taxRateId: gst18Id,
+        },
+      ],
+    });
+    expect(so.grandTotal).toBe("590.0000");
+
+    await updateSalesOrder(ownerACtx, so.id, {
+      lines: [
+        {
+          itemId: serviceItemId,
+          itemType: "SERVICE",
+          quantity: "2",
+          unitPrice: "500.00",
+          discountAmount: "0.00",
+          taxRateId: gst18Id,
+        },
+      ],
+    });
+    const soUpdated = await getSalesOrderById(ownerACtx, so.id);
+    expect(soUpdated.grandTotal).toBe("1180.0000");
+    expect(soUpdated.lines).toHaveLength(1);
+    expect(soUpdated.lines[0]?.quantity).toBe("2.0000");
+
+    // 5c. Duplicate invoice allocation rejected; valid receipt links journal_entries.source_doc_id
+    await expect(
+      recordPaymentReceipt(
+        ownerACtx,
+        {
+          companyId: companyAId,
+          branchId: branchAId,
+          customerId: customerInterId,
+          paymentDate: "2026-05-29",
+          paymentMode: "BANK_TRANSFER",
+          netAmount: "200.0000",
+          tdsAmount: "0.0000",
+          allocations: [
+            { salesInvoiceId: cessInvDraft.id, amount: "100.0000" },
+            { salesInvoiceId: cessInvDraft.id, amount: "100.0000" },
+          ],
+        },
+        `rcpt-dup-alloc-${runSuffix}`,
+      ),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const tracedReceipt = await recordPaymentReceipt(
+      ownerACtx,
+      {
+        companyId: companyAId,
+        branchId: branchAId,
+        customerId: customerInterId,
+        paymentDate: "2026-05-29",
+        paymentMode: "BANK_TRANSFER",
+        netAmount: "100.0000",
+        tdsAmount: "0.0000",
+        allocations: [{ salesInvoiceId: cessInvDraft.id, amount: "100.0000" }],
+      },
+      `rcpt-trace-${runSuffix}`,
+    );
+    const [receiptJournal] = await withTenantTx(orgAId, (tx) =>
+      tx
+        .select({ sourceDocId: journalEntries.sourceDocId })
+        .from(journalEntries)
+        .where(eq(journalEntries.id, tracedReceipt.result.journalEntryId)),
+    );
+    expect(receiptJournal?.sourceDocId).toBe(tracedReceipt.result.receiptId);
+
+    // 5d. Cross-company branchId/warehouseId within same organization rejected with NotFoundError
+    const [secondCompany] = await withTenantTx(orgAId, (tx) =>
+      tx
+        .insert(schema.companies)
+        .values({
+          organizationId: orgAId,
+          name: "O2C Co A2",
+          legalName: "O2C Co A2 Pvt Ltd",
+          financialYearStartMonth: 4,
+          roundingMode: "nearest_rupee",
+          moduleFlags: { inventory: true, services: true },
+        })
+        .returning(),
+    );
+    const secondBranch = await createBranch(ownerACtx, {
+      companyId: secondCompany!.id,
+      name: "Pune Branch",
+      code: "PNQ2",
+      stateCode: "27",
+      isDefault: true,
+      isActive: true,
+    });
+    const secondWh = await createWarehouse(ownerACtx, {
+      companyId: secondCompany!.id,
+      branchId: secondBranch.id,
+      name: "Pune WH",
+      code: "PWH2",
+      isDefault: true,
+      isActive: true,
+    });
+
+    await expect(
+      createDraftInvoice(ownerACtx, {
+        companyId: companyAId,
+        branchId: branchAId,
+        warehouseId: secondWh.id,
+        customerId: customerInterId,
+        invoiceDate: "2026-05-29",
+        lines: [
+          {
+            itemId: serviceItemId,
+            itemType: "SERVICE",
+            quantity: "1",
+            unitPrice: "100.00",
+            discountAmount: "0.00",
+            taxRateId: gst18Id,
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    await expect(
+      recordPaymentReceipt(
+        ownerACtx,
+        {
+          companyId: companyAId,
+          branchId: secondBranch.id,
+          customerId: customerInterId,
+          paymentDate: "2026-05-29",
+          paymentMode: "BANK_TRANSFER",
+          netAmount: "50.0000",
+          tdsAmount: "0.0000",
+          allocations: [{ salesInvoiceId: cessInvDraft.id, amount: "50.0000" }],
+        },
+        `rcpt-xcomp-${runSuffix}`,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 });

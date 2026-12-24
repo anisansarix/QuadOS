@@ -4,7 +4,10 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
 import { getIndianFinancialYearLabel } from "@/lib/time";
-import { resolveAndCalculatePurchaseLines } from "@/modules/purchases/document-calc";
+import {
+  assertWarehousesInCompany,
+  resolveAndCalculatePurchaseLines,
+} from "@/modules/purchases/document-calc";
 import type { CreateDebitNoteInput, ListPurchasesQuery } from "@/modules/purchases/schemas";
 import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
@@ -87,6 +90,12 @@ export async function createDraftDebitNote(
     if (bill.status !== "POSTED") {
       throw new ConflictError("Debit notes can only be issued against POSTED purchase bills");
     }
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: bill.companyId,
+      warehouseIds: [input.warehouseId, ...input.lines.map((l) => l.warehouseId)],
+    });
 
     const roundingMode = bill.roundingMode as RoundingMode;
     const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
@@ -283,7 +292,6 @@ export async function postDebitNote(
 
         for (const line of lines) {
           const taxable = toDecimal(line.taxableAmount);
-          const cess = toDecimal(line.cessAmount);
 
           const shouldReturnStock =
             note.returnStockItems &&
@@ -311,8 +319,8 @@ export async function postDebitNote(
             });
             const stockOutVal = toDecimal(movement.valueDelta).abs();
             inventoryCredit = inventoryCredit.plus(stockOutVal);
-            // Any variance between vendor credit taxable and stock-out avg valuation + cess goes to PURCHASE_EXPENSE
-            expenseCredit = expenseCredit.plus(taxable.minus(stockOutVal)).plus(cess);
+            // Any variance between vendor credit taxable and stock-out avg valuation goes to PURCHASE_EXPENSE
+            expenseCredit = expenseCredit.plus(taxable.minus(stockOutVal));
 
             await tx
               .update(debitNoteLines)
@@ -325,7 +333,7 @@ export async function postDebitNote(
               );
           } else {
             // Rate adjustment / service / non-tracked: keep stock_balances reconciled with INVENTORY GL
-            expenseCredit = expenseCredit.plus(taxable).plus(cess);
+            expenseCredit = expenseCredit.plus(taxable);
           }
         }
 
@@ -335,6 +343,7 @@ export async function postDebitNote(
         if (toDecimal(note.totalCgst).gt(0)) requiredRoles.push("CGST_INPUT");
         if (toDecimal(note.totalSgst).gt(0)) requiredRoles.push("SGST_INPUT");
         if (toDecimal(note.totalIgst).gt(0)) requiredRoles.push("IGST_INPUT");
+        if (toDecimal(note.totalCess).gt(0)) requiredRoles.push("CESS_INPUT");
         if (!toDecimal(note.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
 
         const glMap = await resolveSystemGlAccounts(tx, {
@@ -391,6 +400,13 @@ export async function postDebitNote(
             glAccountId: glMap.get("IGST_INPUT")!,
             credit: note.totalIgst,
             description: `Input IGST reversal - ${seq.documentNumber}`,
+          });
+        }
+        if (toDecimal(note.totalCess).gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("CESS_INPUT")!,
+            credit: note.totalCess,
+            description: `Input GST Cess reversal - ${seq.documentNumber}`,
           });
         }
         const roundOff = toDecimal(note.roundOff);

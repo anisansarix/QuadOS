@@ -5,6 +5,7 @@ import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
 import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
+  assertWarehousesInCompany,
   resolveAndCalculatePurchaseLines,
   resolveVendorBranchCompany,
 } from "@/modules/purchases/document-calc";
@@ -92,6 +93,12 @@ export async function createDraftPurchaseBill(
       companyId: input.companyId,
       branchId: input.branchId,
       vendorId: input.vendorId,
+    });
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: input.companyId,
+      warehouseIds: [input.warehouseId, ...input.lines.map((l) => l.warehouseId)],
     });
 
     const placeOfSupplyStateCode = input.placeOfSupplyStateCode ?? branch.stateCode;
@@ -213,6 +220,12 @@ export async function updateDraftPurchaseBill(
     if (existing.status === "POSTED") {
       throw new ConflictError("Posted purchase bill is immutable. Issue a Debit Note instead.");
     }
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: existing.companyId,
+      warehouseIds: [input.warehouseId, ...(input.lines?.map((l) => l.warehouseId) ?? [])],
+    });
 
     let totalsUpdate: Partial<typeof purchaseBills.$inferInsert> = {};
     let nextGrandTotal = toDecimal(existing.grandTotal);
@@ -459,7 +472,6 @@ export async function postPurchaseBill(
           const existingLine = lines[i]!;
           const calcLine = resolvedLines[i]!;
           const taxable = toDecimal(calcLine.taxableAmount);
-          const cess = toDecimal(calcLine.cessAmount);
 
           const isTrackedInventory =
             Boolean(company.moduleFlags?.inventory) &&
@@ -493,10 +505,10 @@ export async function postPurchaseBill(
             const actualValueIn = toDecimal(movement.valueDelta);
             inventoryTotal = inventoryTotal.plus(actualValueIn);
 
-            // Any sub-paisa rounding difference between taxable & qty*effectiveUnitCost + cess goes to PURCHASE_EXPENSE
+            // Any sub-paisa rounding difference between taxable & qty*effectiveUnitCost goes to PURCHASE_EXPENSE
             const diff = taxable.minus(actualValueIn);
-            if (!diff.isZero() || cess.gt(0)) {
-              expenseTotal = expenseTotal.plus(diff).plus(cess);
+            if (!diff.isZero()) {
+              expenseTotal = expenseTotal.plus(diff);
             }
 
             await tx
@@ -517,7 +529,7 @@ export async function postPurchaseBill(
                 ),
               );
           } else {
-            expenseTotal = expenseTotal.plus(taxable).plus(cess);
+            expenseTotal = expenseTotal.plus(taxable);
             await tx
               .update(purchaseBillLines)
               .set({
@@ -543,6 +555,7 @@ export async function postPurchaseBill(
         if (toDecimal(totals.totalCgst).gt(0)) requiredRoles.push("CGST_INPUT");
         if (toDecimal(totals.totalSgst).gt(0)) requiredRoles.push("SGST_INPUT");
         if (toDecimal(totals.totalIgst).gt(0)) requiredRoles.push("IGST_INPUT");
+        if (toDecimal(totals.totalCess).gt(0)) requiredRoles.push("CESS_INPUT");
         if (!toDecimal(totals.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
         if (tdsAmount.gt(0)) requiredRoles.push("TDS_PAYABLE");
         if (netPayable.gt(0)) requiredRoles.push("AP");
@@ -593,6 +606,13 @@ export async function postPurchaseBill(
             glAccountId: glMap.get("IGST_INPUT")!,
             debit: totals.totalIgst,
             description: `Input IGST - ${seq.documentNumber}`,
+          });
+        }
+        if (toDecimal(totals.totalCess).gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("CESS_INPUT")!,
+            debit: totals.totalCess,
+            description: `Input GST Cess - ${seq.documentNumber}`,
           });
         }
         const roundOff = toDecimal(totals.roundOff);

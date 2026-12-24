@@ -90,6 +90,7 @@ export interface ComplianceDocumentInput {
   documentDate: string; // YYYY-MM-DD
   status: string;
   supplyType: string;
+  placeOfSupplyStateCode: string;
   subtotal: string;
   totalDiscount: string;
   totalTaxable: string;
@@ -254,7 +255,7 @@ export function buildNicEinvoiceV11Payload(input: ComplianceDocumentInput) {
       Gstin: input.buyer.gstin ?? "URP",
       LglNm: input.buyer.legalName.slice(0, 100),
       TrdNm: (input.buyer.tradeName ?? input.buyer.legalName).slice(0, 100),
-      Pos: input.buyer.stateCode,
+      Pos: input.placeOfSupplyStateCode,
       Addr1: (input.buyer.addressLine1 ?? "Billing Address").slice(0, 100),
       Addr2: input.buyer.addressLine2 ? input.buyer.addressLine2.slice(0, 100) : undefined,
       Loc: (input.buyer.location ?? "India").slice(0, 50),

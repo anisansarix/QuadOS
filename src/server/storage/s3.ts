@@ -5,7 +5,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
-import { ValidationError } from "@/server/http/errors";
+import { NotFoundError, ValidationError } from "@/server/http/errors";
 import type { StorageObjectInput, StorageObjectRef, StorageProvider } from "@/server/storage";
 import { buildTenantStorageKey } from "@/server/storage/keys";
 
@@ -56,14 +56,23 @@ export class S3StorageProvider implements StorageProvider {
 
   async getObject(ref: StorageObjectRef): Promise<Buffer> {
     const storageKey = buildTenantStorageKey(ref.organizationId, ref.relativeKey);
-    const response = await this.client.send(
-      new GetObjectCommand({
-        Bucket: this.bucket,
-        Key: storageKey,
-      }),
-    );
+    let response;
+    try {
+      response = await this.client.send(
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: storageKey,
+        }),
+      );
+    } catch (err) {
+      const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404) {
+        throw new NotFoundError("Stored object not found");
+      }
+      throw err;
+    }
     if (!response.Body) {
-      throw new Error(`Storage object body missing for key: ${storageKey}`);
+      throw new NotFoundError("Stored object body missing");
     }
     const bytes = await response.Body.transformToByteArray();
     return Buffer.from(bytes);

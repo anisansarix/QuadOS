@@ -5,6 +5,7 @@ import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
 import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
+  assertWarehousesInCompany,
   resolveAndCalculateSalesLines,
   resolvePartyBranchCompany,
 } from "@/modules/sales/document-calc";
@@ -20,6 +21,7 @@ import { withTenantTx } from "@/server/db";
 import {
   branches,
   companies,
+  parties,
   salesInvoiceLines,
   salesInvoices,
   warehouses,
@@ -87,6 +89,12 @@ export async function createDraftInvoice(
       companyId: input.companyId,
       branchId: input.branchId,
       customerId: input.customerId,
+    });
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: input.companyId,
+      warehouseIds: [input.warehouseId, ...input.lines.map((l) => l.warehouseId)],
     });
 
     const placeOfSupplyStateCode = input.placeOfSupplyStateCode ?? customer.stateCode;
@@ -191,6 +199,12 @@ export async function updateDraftInvoice(
     if (existing.status === "POSTED") {
       throw new ConflictError("Posted sales invoice is immutable. Issue a Credit Note instead.");
     }
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: existing.companyId,
+      warehouseIds: [input.warehouseId, ...(input.lines?.map((l) => l.warehouseId) ?? [])],
+    });
 
     let totalsUpdate: Partial<typeof salesInvoices.$inferInsert> = {};
     if (input.lines) {
@@ -332,6 +346,19 @@ export async function postSalesInvoice(
           .limit(1);
         if (!branch) throw new NotFoundError("Branch not found");
 
+        const [customer] = await tx
+          .select()
+          .from(parties)
+          .where(
+            and(
+              eq(parties.organizationId, ctx.organizationId),
+              eq(parties.companyId, invoice.companyId),
+              eq(parties.id, invoice.customerId),
+            ),
+          )
+          .limit(1);
+        if (!customer) throw new NotFoundError("Customer not found in company");
+
         const lines = await tx
           .select()
           .from(salesInvoiceLines)
@@ -345,6 +372,27 @@ export async function postSalesInvoice(
         if (lines.length === 0) {
           throw new ConflictError("Cannot post an invoice with no line items");
         }
+
+        // Re-validate and recalculate GST & totals server-side from live branch/tax master state
+        const { resolvedLines, totals } = await resolveAndCalculateSalesLines(tx, {
+          organizationId: ctx.organizationId,
+          companyId: invoice.companyId,
+          supplierStateCode: branch.stateCode,
+          placeOfSupplyStateCode: invoice.placeOfSupplyStateCode,
+          roundingMode: invoice.roundingMode as RoundingMode,
+          lines: lines.map((l) => ({
+            itemId: l.itemId,
+            itemType: l.itemType as "GOODS" | "SERVICE",
+            warehouseId: l.warehouseId,
+            description: l.description,
+            hsnSacCode: l.hsnSacCode,
+            unitOfMeasure: l.unitOfMeasure,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            discountAmount: l.discountAmount,
+            taxRateId: l.taxRateId,
+          })),
+        });
 
         const seq = await allocateDocumentNumber(tx, {
           organizationId: ctx.organizationId,
@@ -374,18 +422,21 @@ export async function postSalesInvoice(
         let serviceTaxable = new Decimal(0);
         let totalCogs = new Decimal(0);
 
-        for (const line of lines) {
-          if (line.itemType === "SERVICE") {
-            serviceTaxable = serviceTaxable.plus(toDecimal(line.taxableAmount));
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i]!;
+          const calcLine = resolvedLines[i]!;
+          if (calcLine.itemType === "SERVICE") {
+            serviceTaxable = serviceTaxable.plus(toDecimal(calcLine.taxableAmount));
           } else {
-            goodsTaxable = goodsTaxable.plus(toDecimal(line.taxableAmount));
+            goodsTaxable = goodsTaxable.plus(toDecimal(calcLine.taxableAmount));
           }
 
+          let cogsUnitCost: string | undefined;
           if (
             company.moduleFlags?.inventory &&
-            line.itemType === "GOODS" &&
-            line.trackInventorySnapshot &&
-            line.itemId
+            calcLine.itemType === "GOODS" &&
+            calcLine.trackInventorySnapshot &&
+            calcLine.itemId
           ) {
             const targetWhId = line.warehouseId ?? defaultWarehouseId;
             if (!targetWhId) {
@@ -395,35 +446,46 @@ export async function postSalesInvoice(
               organizationId: ctx.organizationId,
               companyId: invoice.companyId,
               warehouseId: targetWhId,
-              itemId: line.itemId,
+              itemId: calcLine.itemId,
               movementDate: invoice.invoiceDate,
               sourceDocType: "SALES_INVOICE",
               sourceDocId: invoice.id,
               sourceLineId: line.id,
-              qtyDelta: toDecimal(line.quantity).negated().toFixed(MONEY_SCALE),
+              qtyDelta: toDecimal(calcLine.quantity).negated().toFixed(MONEY_SCALE),
               allowNegativeStock: false,
               createdByUserId: ctx.user.id,
             });
             totalCogs = totalCogs.plus(toDecimal(movement.valueDelta).abs());
-            await tx
-              .update(salesInvoiceLines)
-              .set({ cogsUnitCost: movement.unitCost })
-              .where(
-                and(
-                  eq(salesInvoiceLines.organizationId, ctx.organizationId),
-                  eq(salesInvoiceLines.id, line.id),
-                ),
-              );
+            cogsUnitCost = movement.unitCost;
           }
+
+          await tx
+            .update(salesInvoiceLines)
+            .set({
+              ...(cogsUnitCost !== undefined ? { cogsUnitCost } : {}),
+              taxableAmount: calcLine.taxableAmount,
+              cgstAmount: calcLine.cgstAmount,
+              sgstAmount: calcLine.sgstAmount,
+              igstAmount: calcLine.igstAmount,
+              cessAmount: calcLine.cessAmount,
+              lineTotal: calcLine.lineTotal,
+            })
+            .where(
+              and(
+                eq(salesInvoiceLines.organizationId, ctx.organizationId),
+                eq(salesInvoiceLines.id, line.id),
+              ),
+            );
         }
 
         const requiredRoles = ["AR"];
         if (goodsTaxable.gt(0)) requiredRoles.push("SALES");
         if (serviceTaxable.gt(0)) requiredRoles.push("SERVICE_REVENUE");
-        if (toDecimal(invoice.totalCgst).gt(0)) requiredRoles.push("CGST_OUTPUT");
-        if (toDecimal(invoice.totalSgst).gt(0)) requiredRoles.push("SGST_OUTPUT");
-        if (toDecimal(invoice.totalIgst).gt(0)) requiredRoles.push("IGST_OUTPUT");
-        if (!toDecimal(invoice.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
+        if (toDecimal(totals.totalCgst).gt(0)) requiredRoles.push("CGST_OUTPUT");
+        if (toDecimal(totals.totalSgst).gt(0)) requiredRoles.push("SGST_OUTPUT");
+        if (toDecimal(totals.totalIgst).gt(0)) requiredRoles.push("IGST_OUTPUT");
+        if (toDecimal(totals.totalCess).gt(0)) requiredRoles.push("CESS_OUTPUT");
+        if (!toDecimal(totals.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
         if (totalCogs.gt(0)) requiredRoles.push("COGS", "INVENTORY");
 
         const glMap = await resolveSystemGlAccounts(tx, {
@@ -436,7 +498,7 @@ export async function postSalesInvoice(
           {
             glAccountId: glMap.get("AR")!,
             partyId: invoice.customerId,
-            debit: invoice.grandTotal,
+            debit: totals.grandTotal,
             description: `Invoice ${seq.documentNumber}`,
           },
         ];
@@ -455,28 +517,35 @@ export async function postSalesInvoice(
             description: `Service revenue - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(invoice.totalCgst).gt(0)) {
+        if (toDecimal(totals.totalCgst).gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("CGST_OUTPUT")!,
-            credit: invoice.totalCgst,
+            credit: totals.totalCgst,
             description: `Output CGST - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(invoice.totalSgst).gt(0)) {
+        if (toDecimal(totals.totalSgst).gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("SGST_OUTPUT")!,
-            credit: invoice.totalSgst,
+            credit: totals.totalSgst,
             description: `Output SGST - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(invoice.totalIgst).gt(0)) {
+        if (toDecimal(totals.totalIgst).gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("IGST_OUTPUT")!,
-            credit: invoice.totalIgst,
+            credit: totals.totalIgst,
             description: `Output IGST - ${seq.documentNumber}`,
           });
         }
-        const roundOff = toDecimal(invoice.roundOff);
+        if (toDecimal(totals.totalCess).gt(0)) {
+          journalLinesInput.push({
+            glAccountId: glMap.get("CESS_OUTPUT")!,
+            credit: totals.totalCess,
+            description: `Output GST Cess - ${seq.documentNumber}`,
+          });
+        }
+        const roundOff = toDecimal(totals.roundOff);
         if (roundOff.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("ROUNDING_ADJUSTMENT")!,
@@ -524,9 +593,26 @@ export async function postSalesInvoice(
             financialYear: seq.financialYear,
             status: "POSTED",
             paymentStatus: "UNPAID",
-            balanceDue: invoice.grandTotal,
+            supplyType: totals.supplyType,
+            subtotal: totals.subtotal,
+            totalDiscount: totals.totalDiscount,
+            totalTaxable: totals.totalTaxable,
+            totalCgst: totals.totalCgst,
+            totalSgst: totals.totalSgst,
+            totalIgst: totals.totalIgst,
+            totalCess: totals.totalCess,
+            totalTax: totals.totalTax,
+            roundOff: totals.roundOff,
+            grandTotal: totals.grandTotal,
+            hsnSummary: totals.hsnSummary,
+            balanceDue: totals.grandTotal,
             supplierGstin: branch.gstin ?? null,
             supplierStateCode: branch.stateCode,
+            customerName: customer.name,
+            customerGstin: customer.gstin ?? null,
+            customerStateCode: customer.stateCode,
+            billingAddress: customer.billingAddress ?? null,
+            shippingAddress: customer.shippingAddress ?? null,
             journalEntryId: journal.journalEntryId,
             postedAt: sql`NOW()`,
             postedByUserId: ctx.user.id,
@@ -549,7 +635,7 @@ export async function postSalesInvoice(
           requestId,
           metadata: {
             invoiceNumber: seq.documentNumber,
-            grandTotal: invoice.grandTotal,
+            grandTotal: posted!.grandTotal,
             journalEntryId: journal.journalEntryId,
           },
         });

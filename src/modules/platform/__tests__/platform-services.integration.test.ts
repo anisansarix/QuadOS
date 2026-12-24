@@ -449,6 +449,26 @@ describe("Phase 3.2 platform module services (quados_test as quados_app)", () =>
       "viewer",
     );
 
+    // Block admin role from promoting self to owner or suspending an owner
+    const allRoles = await withTenantTx(tradingOrgId, async (tx) =>
+      tx.select().from(roles).where(eq(roles.organizationId, tradingOrgId)),
+    );
+    const adminRole = allRoles.find((r) => r.slug === "admin")!;
+    const adminPerms = SYSTEM_ROLES.find((r) => r.slug === "admin")!.permissions;
+    const tradingAdminCtx: TenantContext = {
+      user: userA,
+      organizationId: tradingOrgId,
+      membershipId: tradingOwnerMembershipId,
+      role: { id: adminRole.id, slug: "admin", name: "Admin" },
+      permissions: adminPerms as readonly Permission[],
+    };
+    await expect(
+      updateMemberRole(tradingAdminCtx, tradingOwnerMembershipId, ownerRoleId),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      updateMemberStatus(tradingAdminCtx, viewerMembershipId, "suspended"),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
     const logs = await listAuditLogs(tradingOwnerCtx, {
       action: "member.role_updated",
       limit: 10,

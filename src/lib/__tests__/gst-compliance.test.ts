@@ -22,6 +22,7 @@ const sampleInput: ComplianceDocumentInput = {
   documentDate: "2026-06-15",
   status: "POSTED",
   supplyType: "INTER_STATE",
+  placeOfSupplyStateCode: "27",
   subtotal: "1000.0000",
   totalDiscount: "0.0000",
   totalTaxable: "1000.0000",
@@ -108,6 +109,15 @@ describe("Indian GST E-Invoice v1.1 & E-Way Bill engine", () => {
     });
     expect(cnPayload.DocDtls.Typ).toBe("CRN");
     expect(cnPayload.ItemList[0]?.IsServc).toBe("Y");
+  });
+
+  it("sets BuyerDtls.Pos from placeOfSupplyStateCode in Bill-To / Ship-To scenarios", () => {
+    const billToShipToPayload = buildNicEinvoiceV11Payload({
+      ...sampleInput,
+      placeOfSupplyStateCode: "29", // Ship-To Karnataka while buyer is registered in Maharashtra (27)
+    });
+    expect(billToShipToPayload.BuyerDtls.Stcd).toBe("27");
+    expect(billToShipToPayload.BuyerDtls.Pos).toBe("29");
   });
 
   it("builds NIC E-Way Bill payload with transport mode codes & ₹50,000 threshold advisory", () => {

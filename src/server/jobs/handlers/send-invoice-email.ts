@@ -50,13 +50,14 @@ export async function processSendInvoiceEmailJob(
           eq(documentDispatches.id, payload.dispatchId),
         ),
       )
+      .for("update")
       .limit(1);
 
     if (!dispatch) {
       throw new Error(`Dispatch record not found: ${payload.dispatchId}`);
     }
 
-    if (dispatch.status === "SENT") {
+    if (dispatch.status === "SENT" || dispatch.status === "PROCESSING") {
       return { skip: true as const, dispatch };
     }
 

@@ -5,7 +5,7 @@ import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
 import { authUsers, organizationMemberships, roles } from "@/server/db/schema";
-import { ConflictError, NotFoundError } from "@/server/http/errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "@/server/http/errors";
 
 export type MemberStatus = "active" | "invited" | "suspended";
 
@@ -127,6 +127,12 @@ export async function updateMemberRole(
       throw new NotFoundError("Role not found");
     }
 
+    if (ctx.role.slug !== "owner") {
+      if (existing.currentRoleSlug === "owner" || targetRole.slug === "owner") {
+        throw new ForbiddenError("Only an organization owner can manage owner roles");
+      }
+    }
+
     if (
       existing.currentRoleSlug === "owner" &&
       existing.status === "active" &&
@@ -195,6 +201,10 @@ export async function updateMemberStatus(
 
     if (!existing) {
       throw new NotFoundError("Member not found");
+    }
+
+    if (ctx.role.slug !== "owner" && existing.currentRoleSlug === "owner") {
+      throw new ForbiddenError("Only an organization owner can change an owner's status");
     }
 
     if (

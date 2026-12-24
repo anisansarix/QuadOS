@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -9,13 +11,8 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
-  "script-src 'self' 'unsafe-inline'",
+  isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
 ].join("; ");
-
-const appUrl = process.env.APP_URL ?? "";
-const betterAuthUrl = process.env.BETTER_AUTH_URL ?? "";
-const isHttpsDeployment =
-  appUrl.toLowerCase().startsWith("https://") || betterAuthUrl.toLowerCase().startsWith("https://");
 
 const securityHeaders = [
   {
@@ -42,14 +39,6 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: contentSecurityPolicy,
   },
-  ...(isHttpsDeployment
-    ? [
-        {
-          key: "Strict-Transport-Security",
-          value: "max-age=31536000; includeSubDomains",
-        },
-      ]
-    : []),
 ];
 
 const nextConfig: NextConfig = {

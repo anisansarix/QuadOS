@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { ValidationError } from "@/server/http/errors";
+import { NotFoundError, ValidationError } from "@/server/http/errors";
 import type { StorageObjectInput, StorageObjectRef, StorageProvider } from "@/server/storage";
 import { buildTenantStorageKey } from "@/server/storage/keys";
 
@@ -35,7 +35,14 @@ export class LocalStorageProvider implements StorageProvider {
   async getObject(ref: StorageObjectRef): Promise<Buffer> {
     const storageKey = buildTenantStorageKey(ref.organizationId, ref.relativeKey);
     const fullPath = this.resolveSafePath(storageKey);
-    return readFile(fullPath);
+    try {
+      return await readFile(fullPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+        throw new NotFoundError("Stored object not found");
+      }
+      throw err;
+    }
   }
 
   async deleteObject(ref: StorageObjectRef): Promise<void> {

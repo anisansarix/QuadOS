@@ -7,7 +7,7 @@ import {
   type TaxType,
 } from "@/lib/gst";
 import type { SalesLineInput } from "@/modules/sales/schemas";
-import { branches, companies, items, parties, taxRates } from "@/server/db/schema";
+import { branches, companies, items, parties, taxRates, warehouses } from "@/server/db/schema";
 import type { TenantTransaction } from "@/server/db/tenant";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
 
@@ -80,8 +80,42 @@ export async function resolvePartyBranchCompany(
     )
     .limit(1);
   if (!customer) throw new NotFoundError("Customer not found in company");
+  if (customer.partyType !== "CUSTOMER" && customer.partyType !== "BOTH") {
+    throw new ValidationError("Selected party must be a CUSTOMER or BOTH");
+  }
 
   return { company, branch, customer };
+}
+
+export async function assertWarehousesInCompany(
+  tx: TenantTransaction,
+  params: {
+    organizationId: string;
+    companyId: string;
+    warehouseIds: ReadonlyArray<string | null | undefined>;
+  },
+): Promise<void> {
+  const uniqueIds = Array.from(
+    new Set(params.warehouseIds.filter((id): id is string => Boolean(id))),
+  );
+  if (uniqueIds.length === 0) return;
+
+  const rows = await tx
+    .select({ id: warehouses.id })
+    .from(warehouses)
+    .where(
+      and(
+        eq(warehouses.organizationId, params.organizationId),
+        eq(warehouses.companyId, params.companyId),
+        inArray(warehouses.id, uniqueIds),
+      ),
+    );
+  const found = new Set(rows.map((r) => r.id));
+  for (const id of uniqueIds) {
+    if (!found.has(id)) {
+      throw new NotFoundError(`Warehouse not found in company: ${id}`);
+    }
+  }
 }
 
 export async function resolveAndCalculateSalesLines(

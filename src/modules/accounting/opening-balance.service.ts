@@ -324,6 +324,21 @@ export async function postOpeningStock(
           throw new ConflictError("Inventory module is disabled for this company");
         }
 
+        if (input.branchId) {
+          const [branch] = await tx
+            .select({ id: branches.id })
+            .from(branches)
+            .where(
+              and(
+                eq(branches.organizationId, ctx.organizationId),
+                eq(branches.companyId, input.companyId),
+                eq(branches.id, input.branchId),
+              ),
+            )
+            .limit(1);
+          if (!branch) throw new NotFoundError("Branch not found in company");
+        }
+
         const uniqueWhIds = Array.from(new Set(input.lines.map((l) => l.warehouseId)));
         const whRows = await tx
           .select({ id: warehouses.id })

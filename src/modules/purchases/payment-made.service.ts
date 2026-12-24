@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import Decimal from "decimal.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 
@@ -7,7 +8,13 @@ import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
-import { glAccounts, paymentAllocations, payments, purchaseBills } from "@/server/db/schema";
+import {
+  branches,
+  glAccounts,
+  paymentAllocations,
+  payments,
+  purchaseBills,
+} from "@/server/db/schema";
 import { withIdempotency } from "@/server/finance/idempotency";
 import {
   postJournalEntry,
@@ -79,6 +86,14 @@ export async function recordPaymentMade(
     throw new ValidationError("Total payment gross amount (net + TDS) must be greater than zero");
   }
 
+  const allocatedIds = new Set<string>();
+  for (const alloc of input.allocations) {
+    if (allocatedIds.has(alloc.purchaseBillId)) {
+      throw new ValidationError(`Duplicate purchase bill allocation: ${alloc.purchaseBillId}`);
+    }
+    allocatedIds.add(alloc.purchaseBillId);
+  }
+
   const allocatedSum = input.allocations.reduce(
     (sum, alloc) =>
       sum.plus(toDecimal(alloc.amount).toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP)),
@@ -98,6 +113,19 @@ export async function recordPaymentMade(
       payload: input,
       responseStatus: 201,
       execute: async () => {
+        const [branch] = await tx
+          .select({ id: branches.id })
+          .from(branches)
+          .where(
+            and(
+              eq(branches.organizationId, ctx.organizationId),
+              eq(branches.companyId, input.companyId),
+              eq(branches.id, input.branchId),
+            ),
+          )
+          .limit(1);
+        if (!branch) throw new NotFoundError("Branch not found in company");
+
         const requiredRoles = ["AP"];
         if (tdsAmount.gt(0)) requiredRoles.push("TDS_PAYABLE");
         if (!input.depositAccountId) {
@@ -223,12 +251,14 @@ export async function recordPaymentMade(
           });
         }
 
+        const paymentId = crypto.randomUUID();
         const journal = await postJournalEntry(tx, {
           organizationId: ctx.organizationId,
           companyId: input.companyId,
           branchId: input.branchId,
           entryDate: input.paymentDate,
           sourceDocType: "PAYMENT_MADE",
+          sourceDocId: paymentId,
           narration: `Payment Made ${seq.documentNumber}`,
           createdByUserId: ctx.user.id,
           lines: journalLinesInput,
@@ -237,6 +267,7 @@ export async function recordPaymentMade(
         const [payment] = await tx
           .insert(payments)
           .values({
+            id: paymentId,
             organizationId: ctx.organizationId,
             companyId: input.companyId,
             branchId: input.branchId,

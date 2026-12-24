@@ -96,6 +96,7 @@ export function handleApiError(err: unknown, requestId: string): NextResponse {
   logger.error(
     {
       requestId,
+      err,
       errName: err instanceof Error ? err.name : "UnknownError",
       status: 500,
     },

@@ -25,8 +25,6 @@ export async function GET(request: Request) {
     if (!parsed.success) {
       throw new ValidationError("Invalid query parameters", parsed.error.flatten());
     }
-    const report = await getGstPurchaseRegister(ctx, parsed.data);
-
     if (url.searchParams.get("format") === "csv") {
       enforceRateLimit(request, {
         bucket: "export",
@@ -34,6 +32,10 @@ export async function GET(request: Request) {
         windowMs: 60_000,
         keySuffix: `${ctx.organizationId}:${ctx.user.id}`,
       });
+    }
+    const report = await getGstPurchaseRegister(ctx, parsed.data);
+
+    if (url.searchParams.get("format") === "csv") {
       const csv = formatGstPurchaseRegisterCsv(report);
       const filename = `gst-purchase-register-${parsed.data.fromDate}-to-${parsed.data.toDate}.csv`;
       return new Response(csv, {

@@ -20,8 +20,6 @@ export async function GET(request: Request) {
     if (!parsed.success) {
       throw new ValidationError("Invalid query parameters", parsed.error.flatten());
     }
-    const report = await getBalanceSheet(ctx, parsed.data);
-
     if (url.searchParams.get("format") === "csv") {
       enforceRateLimit(request, {
         bucket: "export",
@@ -29,6 +27,10 @@ export async function GET(request: Request) {
         windowMs: 60_000,
         keySuffix: `${ctx.organizationId}:${ctx.user.id}`,
       });
+    }
+    const report = await getBalanceSheet(ctx, parsed.data);
+
+    if (url.searchParams.get("format") === "csv") {
       const csv = formatBalanceSheetCsv(report);
       const filename = `balance-sheet-as-of-${parsed.data.asOfDate}.csv`;
       return new Response(csv, {

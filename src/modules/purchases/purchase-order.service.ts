@@ -2,11 +2,12 @@ import { and, desc, eq } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import type { IndianStateCode } from "@/lib/india";
+import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
+  assertWarehousesInCompany,
   resolveAndCalculatePurchaseLines,
   resolveVendorBranchCompany,
 } from "@/modules/purchases/document-calc";
-import { createDraftPurchaseBill } from "@/modules/purchases/purchase-bill.service";
 import type {
   ConvertPurchaseOrderInput,
   CreatePurchaseOrderInput,
@@ -17,7 +18,12 @@ import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
-import { purchaseOrderLines, purchaseOrders } from "@/server/db/schema";
+import {
+  purchaseBillLines,
+  purchaseBills,
+  purchaseOrderLines,
+  purchaseOrders,
+} from "@/server/db/schema";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
 import { ConflictError, NotFoundError } from "@/server/http/errors";
 
@@ -76,6 +82,12 @@ export async function createPurchaseOrder(
       companyId: input.companyId,
       branchId: input.branchId,
       vendorId: input.vendorId,
+    });
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: input.companyId,
+      warehouseIds: [input.warehouseId, ...input.lines.map((l) => l.warehouseId)],
     });
 
     const placeOfSupplyStateCode = input.placeOfSupplyStateCode ?? branch.stateCode;
@@ -191,11 +203,18 @@ export async function updatePurchaseOrder(
           eq(purchaseOrders.id, purchaseOrderId),
         ),
       )
+      .for("update")
       .limit(1);
     if (!existing) throw new NotFoundError("Purchase order not found");
     if (existing.status === "BILLED" || existing.status === "CANCELLED") {
       throw new ConflictError(`Cannot modify purchase order in status ${existing.status}`);
     }
+
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: existing.companyId,
+      warehouseIds: [input.warehouseId, ...(input.lines?.map((l) => l.warehouseId) ?? [])],
+    });
 
     let totalsUpdate: Partial<typeof purchaseOrders.$inferInsert> = {};
     if (input.lines) {
@@ -305,27 +324,58 @@ export async function convertPurchaseOrderToBill(
   requestId?: string,
 ) {
   authorize(ctx, "purchase:write");
-  const order = await getPurchaseOrderById(ctx, purchaseOrderId);
-  if (order.status === "BILLED" || order.status === "CANCELLED") {
-    throw new ConflictError(`Cannot convert purchase order in status ${order.status}`);
-  }
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(purchaseOrders)
+      .where(
+        and(
+          eq(purchaseOrders.organizationId, ctx.organizationId),
+          eq(purchaseOrders.id, purchaseOrderId),
+        ),
+      )
+      .for("update")
+      .limit(1);
+    if (!order) throw new NotFoundError("Purchase order not found");
+    if (order.status === "BILLED" || order.status === "CANCELLED") {
+      throw new ConflictError(`Cannot convert purchase order in status ${order.status}`);
+    }
 
-  const bill = await createDraftPurchaseBill(
-    ctx,
-    {
+    const orderLines = await tx
+      .select()
+      .from(purchaseOrderLines)
+      .where(
+        and(
+          eq(purchaseOrderLines.organizationId, ctx.organizationId),
+          eq(purchaseOrderLines.purchaseOrderId, purchaseOrderId),
+        ),
+      );
+
+    const { company, branch, vendor } = await resolveVendorBranchCompany(tx, {
+      organizationId: ctx.organizationId,
       companyId: order.companyId,
       branchId: order.branchId,
-      warehouseId: input.warehouseId ?? order.warehouseId ?? null,
       vendorId: order.vendorId,
-      vendorBillNumber: input.vendorBillNumber ?? null,
-      vendorBillDate: input.vendorBillDate ?? null,
-      billDate: input.billDate ?? order.orderDate,
-      dueDate: input.dueDate,
-      placeOfSupplyStateCode: order.placeOfSupplyStateCode as IndianStateCode,
-      tdsAmount: "0.0000",
-      notes: order.notes,
-      terms: order.terms,
-      lines: order.lines.map((l) => ({
+    });
+
+    const targetWarehouseId = input.warehouseId ?? order.warehouseId ?? null;
+    await assertWarehousesInCompany(tx, {
+      organizationId: ctx.organizationId,
+      companyId: order.companyId,
+      warehouseIds: [targetWarehouseId],
+    });
+
+    const billDate = input.billDate ?? order.orderDate;
+    const dueDate = input.dueDate ?? billDate;
+    const placeOfSupplyStateCode = order.placeOfSupplyStateCode as IndianStateCode;
+    const roundingMode = company.roundingMode as RoundingMode;
+    const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
+      organizationId: ctx.organizationId,
+      companyId: order.companyId,
+      vendorStateCode: vendor.stateCode,
+      placeOfSupplyStateCode,
+      roundingMode,
+      lines: orderLines.map((l) => ({
         itemId: l.itemId,
         itemType: l.itemType as "GOODS" | "SERVICE",
         description: l.description,
@@ -336,12 +386,64 @@ export async function convertPurchaseOrderToBill(
         discountAmount: l.discountAmount,
         taxRateId: l.taxRateId,
       })),
-    },
-    requestId,
-    order.id,
-  );
+    });
 
-  await withTenantTx(ctx.organizationId, async (tx) => {
+    const [createdBill] = await tx
+      .insert(purchaseBills)
+      .values({
+        organizationId: ctx.organizationId,
+        companyId: order.companyId,
+        branchId: order.branchId,
+        warehouseId: targetWarehouseId,
+        vendorId: order.vendorId,
+        purchaseOrderId: order.id,
+        vendorBillNumber: input.vendorBillNumber ?? null,
+        vendorBillDate: input.vendorBillDate ?? null,
+        billDate,
+        dueDate,
+        financialYear: getIndianFinancialYearLabel(billDate),
+        status: "DRAFT",
+        paymentStatus: "UNPAID",
+        placeOfSupplyStateCode,
+        supplyType: totals.supplyType,
+        roundingMode,
+        vendorName: vendor.name,
+        vendorGstin: vendor.gstin ?? null,
+        vendorStateCode: vendor.stateCode,
+        branchGstin: branch.gstin ?? null,
+        branchStateCode: branch.stateCode,
+        vendorBillingAddress: vendor.billingAddress ?? null,
+        subtotal: totals.subtotal,
+        totalDiscount: totals.totalDiscount,
+        totalTaxable: totals.totalTaxable,
+        totalCgst: totals.totalCgst,
+        totalSgst: totals.totalSgst,
+        totalIgst: totals.totalIgst,
+        totalCess: totals.totalCess,
+        totalTax: totals.totalTax,
+        roundOff: totals.roundOff,
+        grandTotal: totals.grandTotal,
+        hsnSummary: totals.hsnSummary,
+        tdsSection: null,
+        tdsAmount: "0.0000",
+        netPayable: totals.grandTotal,
+        balanceDue: totals.grandTotal,
+        notes: order.notes,
+        terms: order.terms,
+      })
+      .returning();
+
+    const billLines = await tx
+      .insert(purchaseBillLines)
+      .values(
+        resolvedLines.map((l) => ({
+          organizationId: ctx.organizationId,
+          purchaseBillId: createdBill!.id,
+          ...l,
+        })),
+      )
+      .returning();
+
     await tx
       .update(purchaseOrders)
       .set({ status: "BILLED", updatedAt: new Date() })
@@ -351,6 +453,22 @@ export async function convertPurchaseOrderToBill(
           eq(purchaseOrders.id, purchaseOrderId),
         ),
       );
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "purchase_bill.draft_created",
+      entityType: "purchase_bill",
+      entityId: createdBill!.id,
+      requestId,
+      metadata: {
+        grandTotal: createdBill!.grandTotal,
+        tdsAmount: createdBill!.tdsAmount,
+        netPayable: createdBill!.netPayable,
+        purchaseOrderId: order.id,
+      },
+    });
+
     await recordAuditLog(tx, {
       organizationId: ctx.organizationId,
       actorUserId: ctx.user.id,
@@ -358,9 +476,9 @@ export async function convertPurchaseOrderToBill(
       entityType: "purchase_order",
       entityId: purchaseOrderId,
       requestId,
-      metadata: { purchaseBillId: bill.id },
+      metadata: { purchaseBillId: createdBill!.id },
     });
-  });
 
-  return bill;
+    return { ...createdBill!, lines: billLines };
+  });
 }

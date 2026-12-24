@@ -7,9 +7,9 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-// Keep runtime worker strictly on TypeScript execution via tsx if available, or compiled JS.
-// For production standalone deployments, set JOBS_IN_PROCESS=true or invoke compiled worker.
+// Standalone worker entrypoint is not bundled separately in v1.0.x.
+// Run background jobs in-process by setting JOBS_IN_PROCESS=true on the standalone Next.js server.
 console.error(
-  "Run standalone worker with `npx tsx scripts/worker.ts` or enable JOBS_IN_PROCESS=true on Next.js server.",
+  "Separate standalone worker entrypoint is not bundled in this release. Enable JOBS_IN_PROCESS=true on the standalone Next.js server to run pg-boss workers.",
 );
 process.exit(1);

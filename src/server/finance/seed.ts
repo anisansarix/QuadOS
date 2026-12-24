@@ -14,11 +14,13 @@ export const STANDARD_INDIAN_GL_ACCOUNTS = [
   { code: "1420", name: "Input SGST", accountType: "ASSET", systemRole: "SGST_INPUT" },
   { code: "1430", name: "Input IGST", accountType: "ASSET", systemRole: "IGST_INPUT" },
   { code: "1440", name: "TDS Receivable", accountType: "ASSET", systemRole: "TDS_RECEIVABLE" },
+  { code: "1450", name: "Input GST Cess", accountType: "ASSET", systemRole: "CESS_INPUT" },
   { code: "2100", name: "Accounts Payable", accountType: "LIABILITY", systemRole: "AP" },
   { code: "2210", name: "Output CGST", accountType: "LIABILITY", systemRole: "CGST_OUTPUT" },
   { code: "2220", name: "Output SGST", accountType: "LIABILITY", systemRole: "SGST_OUTPUT" },
   { code: "2230", name: "Output IGST", accountType: "LIABILITY", systemRole: "IGST_OUTPUT" },
   { code: "2240", name: "TDS Payable", accountType: "LIABILITY", systemRole: "TDS_PAYABLE" },
+  { code: "2250", name: "Output GST Cess", accountType: "LIABILITY", systemRole: "CESS_OUTPUT" },
   {
     code: "3100",
     name: "Opening Balance Equity",
@@ -49,7 +51,7 @@ export const STANDARD_INDIAN_GL_ACCOUNTS = [
 
 /**
  * Idempotently copy global Indian GST templates into tenant-scoped `tax_rates`
- * and seed the 19 core Indian SMB Chart of Accounts rows in `gl_accounts`.
+ * and seed the 21 core Indian SMB Chart of Accounts rows in `gl_accounts`.
  */
 export async function seedCompanyDefaults(
   tx: TenantTransaction,

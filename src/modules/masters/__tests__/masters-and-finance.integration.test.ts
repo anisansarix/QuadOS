@@ -237,7 +237,7 @@ describe("Phase 4.1a Masters, GST seeding, FY sequences, idempotency & RLS (quad
     }
   });
 
-  it("1. auto-seeds 8 Indian GST tax_rates and 19 core gl_accounts on onboarding strictly as quados_app", async () => {
+  it("1. auto-seeds 8 Indian GST tax_rates and 21 core gl_accounts on onboarding strictly as quados_app", async () => {
     const rates = await listTaxRates(ownerACtx, { companyId: companyAId });
     expect(rates).toHaveLength(8);
     const gst18 = rates.find((r) => r.code === "GST_18");
@@ -245,9 +245,11 @@ describe("Phase 4.1a Masters, GST seeding, FY sequences, idempotency & RLS (quad
     gst18TaxRateAId = gst18!.id;
 
     const accounts = await listGlAccounts(ownerACtx, { companyId: companyAId });
-    expect(accounts).toHaveLength(19);
+    expect(accounts).toHaveLength(21);
     expect(accounts.some((a) => a.systemRole === "AR")).toBe(true);
     expect(accounts.some((a) => a.systemRole === "TDS_RECEIVABLE")).toBe(true);
+    expect(accounts.some((a) => a.systemRole === "CESS_INPUT")).toBe(true);
+    expect(accounts.some((a) => a.systemRole === "CESS_OUTPUT")).toBe(true);
     expect(accounts.some((a) => a.systemRole === "ROUNDING_ADJUSTMENT")).toBe(true);
   });
 

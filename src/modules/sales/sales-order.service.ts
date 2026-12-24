@@ -2,11 +2,11 @@ import { and, desc, eq } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import type { IndianStateCode } from "@/lib/india";
+import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
   resolveAndCalculateSalesLines,
   resolvePartyBranchCompany,
 } from "@/modules/sales/document-calc";
-import { createDraftInvoice } from "@/modules/sales/invoice.service";
 import type {
   ConvertSalesOrderInput,
   CreateSalesOrderInput,
@@ -17,7 +17,7 @@ import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
-import { salesOrderLines, salesOrders } from "@/server/db/schema";
+import { salesInvoiceLines, salesInvoices, salesOrderLines, salesOrders } from "@/server/db/schema";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
 import { ConflictError, NotFoundError } from "@/server/http/errors";
 
@@ -185,10 +185,83 @@ export async function updateSalesOrder(
       .where(
         and(eq(salesOrders.organizationId, ctx.organizationId), eq(salesOrders.id, salesOrderId)),
       )
+      .for("update")
       .limit(1);
     if (!existing) throw new NotFoundError("Sales order not found");
     if (existing.status === "INVOICED" || existing.status === "CANCELLED") {
       throw new ConflictError(`Cannot modify sales order in status ${existing.status}`);
+    }
+
+    let totalsUpdate: Partial<typeof salesOrders.$inferInsert> = {};
+    if (input.lines) {
+      if (existing.status !== "DRAFT") {
+        throw new ConflictError("Only DRAFT sales orders can edit line items");
+      }
+      const { branch } = await resolvePartyBranchCompany(tx, {
+        organizationId: ctx.organizationId,
+        companyId: existing.companyId,
+        branchId: existing.branchId,
+        customerId: existing.customerId,
+      });
+      const pos = existing.placeOfSupplyStateCode;
+      const { resolvedLines, totals } = await resolveAndCalculateSalesLines(tx, {
+        organizationId: ctx.organizationId,
+        companyId: existing.companyId,
+        supplierStateCode: branch.stateCode,
+        placeOfSupplyStateCode: pos,
+        roundingMode: existing.roundingMode as RoundingMode,
+        lines: input.lines,
+      });
+
+      await tx
+        .delete(salesOrderLines)
+        .where(
+          and(
+            eq(salesOrderLines.organizationId, ctx.organizationId),
+            eq(salesOrderLines.salesOrderId, salesOrderId),
+          ),
+        );
+      await tx.insert(salesOrderLines).values(
+        resolvedLines.map((l) => ({
+          organizationId: ctx.organizationId,
+          salesOrderId,
+          lineNumber: l.lineNumber,
+          itemId: l.itemId,
+          itemType: l.itemType,
+          description: l.description,
+          hsnSacCode: l.hsnSacCode,
+          unitOfMeasure: l.unitOfMeasure,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          discountAmount: l.discountAmount,
+          taxRateId: l.taxRateId,
+          taxType: l.taxType,
+          cgstPercent: l.cgstPercent,
+          sgstPercent: l.sgstPercent,
+          igstPercent: l.igstPercent,
+          cessPercent: l.cessPercent,
+          taxableAmount: l.taxableAmount,
+          cgstAmount: l.cgstAmount,
+          sgstAmount: l.sgstAmount,
+          igstAmount: l.igstAmount,
+          cessAmount: l.cessAmount,
+          lineTotal: l.lineTotal,
+        })),
+      );
+      totalsUpdate = {
+        placeOfSupplyStateCode: pos,
+        supplyType: totals.supplyType,
+        subtotal: totals.subtotal,
+        totalDiscount: totals.totalDiscount,
+        totalTaxable: totals.totalTaxable,
+        totalCgst: totals.totalCgst,
+        totalSgst: totals.totalSgst,
+        totalIgst: totals.totalIgst,
+        totalCess: totals.totalCess,
+        totalTax: totals.totalTax,
+        roundOff: totals.roundOff,
+        grandTotal: totals.grandTotal,
+      };
     }
 
     const [updated] = await tx
@@ -200,6 +273,7 @@ export async function updateSalesOrder(
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
         ...(input.terms !== undefined ? { terms: input.terms } : {}),
+        ...totalsUpdate,
         updatedAt: new Date(),
       })
       .where(
@@ -228,24 +302,48 @@ export async function convertSalesOrderToInvoice(
   requestId?: string,
 ) {
   authorize(ctx, "sales:write");
-  const order = await getSalesOrderById(ctx, salesOrderId);
-  if (order.status === "INVOICED" || order.status === "CANCELLED") {
-    throw new ConflictError(`Cannot convert sales order in status ${order.status}`);
-  }
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(salesOrders)
+      .where(
+        and(eq(salesOrders.organizationId, ctx.organizationId), eq(salesOrders.id, salesOrderId)),
+      )
+      .for("update")
+      .limit(1);
+    if (!order) throw new NotFoundError("Sales order not found");
+    if (order.status === "INVOICED" || order.status === "CANCELLED") {
+      throw new ConflictError(`Cannot convert sales order in status ${order.status}`);
+    }
 
-  const invoice = await createDraftInvoice(
-    ctx,
-    {
+    const orderLines = await tx
+      .select()
+      .from(salesOrderLines)
+      .where(
+        and(
+          eq(salesOrderLines.organizationId, ctx.organizationId),
+          eq(salesOrderLines.salesOrderId, salesOrderId),
+        ),
+      );
+
+    const { company, branch, customer } = await resolvePartyBranchCompany(tx, {
+      organizationId: ctx.organizationId,
       companyId: order.companyId,
       branchId: order.branchId,
-      warehouseId: input.warehouseId ?? null,
       customerId: order.customerId,
-      invoiceDate: input.invoiceDate ?? order.orderDate,
-      dueDate: input.dueDate,
-      placeOfSupplyStateCode: order.placeOfSupplyStateCode as IndianStateCode,
-      notes: order.notes,
-      terms: order.terms,
-      lines: order.lines.map((l) => ({
+    });
+
+    const invoiceDate = input.invoiceDate ?? order.orderDate;
+    const dueDate = input.dueDate ?? invoiceDate;
+    const placeOfSupplyStateCode = order.placeOfSupplyStateCode as IndianStateCode;
+    const roundingMode = company.roundingMode as RoundingMode;
+    const { resolvedLines, totals } = await resolveAndCalculateSalesLines(tx, {
+      organizationId: ctx.organizationId,
+      companyId: order.companyId,
+      supplierStateCode: branch.stateCode,
+      placeOfSupplyStateCode,
+      roundingMode,
+      lines: orderLines.map((l) => ({
         itemId: l.itemId,
         itemType: l.itemType as "GOODS" | "SERVICE",
         description: l.description,
@@ -256,18 +354,78 @@ export async function convertSalesOrderToInvoice(
         discountAmount: l.discountAmount,
         taxRateId: l.taxRateId,
       })),
-    },
-    requestId,
-    { quotationId: order.quotationId, salesOrderId: order.id },
-  );
+    });
 
-  await withTenantTx(ctx.organizationId, async (tx) => {
+    const [createdInvoice] = await tx
+      .insert(salesInvoices)
+      .values({
+        organizationId: ctx.organizationId,
+        companyId: order.companyId,
+        branchId: order.branchId,
+        warehouseId: input.warehouseId ?? null,
+        customerId: order.customerId,
+        quotationId: order.quotationId,
+        salesOrderId: order.id,
+        invoiceDate,
+        dueDate,
+        financialYear: getIndianFinancialYearLabel(invoiceDate),
+        status: "DRAFT",
+        paymentStatus: "UNPAID",
+        placeOfSupplyStateCode,
+        supplyType: totals.supplyType,
+        roundingMode,
+        supplierGstin: branch.gstin ?? null,
+        supplierStateCode: branch.stateCode,
+        customerName: customer.name,
+        customerGstin: customer.gstin ?? null,
+        customerStateCode: customer.stateCode,
+        billingAddress: customer.billingAddress ?? null,
+        shippingAddress: customer.shippingAddress ?? null,
+        subtotal: totals.subtotal,
+        totalDiscount: totals.totalDiscount,
+        totalTaxable: totals.totalTaxable,
+        totalCgst: totals.totalCgst,
+        totalSgst: totals.totalSgst,
+        totalIgst: totals.totalIgst,
+        totalCess: totals.totalCess,
+        totalTax: totals.totalTax,
+        roundOff: totals.roundOff,
+        grandTotal: totals.grandTotal,
+        hsnSummary: totals.hsnSummary,
+        balanceDue: totals.grandTotal,
+        notes: order.notes,
+        terms: order.terms,
+      })
+      .returning();
+
+    const invoiceLines = await tx
+      .insert(salesInvoiceLines)
+      .values(
+        resolvedLines.map((l) => ({
+          organizationId: ctx.organizationId,
+          salesInvoiceId: createdInvoice!.id,
+          ...l,
+        })),
+      )
+      .returning();
+
     await tx
       .update(salesOrders)
       .set({ status: "INVOICED", updatedAt: new Date() })
       .where(
         and(eq(salesOrders.organizationId, ctx.organizationId), eq(salesOrders.id, salesOrderId)),
       );
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "sales_invoice.draft_created",
+      entityType: "sales_invoice",
+      entityId: createdInvoice!.id,
+      requestId,
+      metadata: { grandTotal: createdInvoice!.grandTotal, salesOrderId: order.id },
+    });
+
     await recordAuditLog(tx, {
       organizationId: ctx.organizationId,
       actorUserId: ctx.user.id,
@@ -275,9 +433,9 @@ export async function convertSalesOrderToInvoice(
       entityType: "sales_order",
       entityId: salesOrderId,
       requestId,
-      metadata: { invoiceId: invoice.id },
+      metadata: { invoiceId: createdInvoice!.id },
     });
-  });
 
-  return invoice;
+    return { ...createdInvoice!, lines: invoiceLines };
+  });
 }
