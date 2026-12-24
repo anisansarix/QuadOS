@@ -1,44 +1,61 @@
 import { z } from "zod";
 
+/**
+ * Normalize blank/whitespace-only strings (e.g., from Docker Compose `${VAR:-}`)
+ * to `undefined` for optional or defaulted environment variables while preserving
+ * strict validation for non-empty values.
+ */
+function emptyToUndefined<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+    schema,
+  );
+}
+
+const optionalNonEmpty = () => emptyToUndefined(z.string().min(1).optional());
+const optionalUrl = () => emptyToUndefined(z.string().url().optional());
+const defaultedBool = (fallback: "true" | "false" = "false") =>
+  emptyToUndefined(
+    z
+      .enum(["true", "false"])
+      .default(fallback)
+      .transform((v) => v === "true"),
+  );
+
 const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  APP_URL: z.string().url().default("http://localhost:3000"),
-  TZ: z.string().min(1).default("UTC"),
-  DISPLAY_TIMEZONE: z.string().min(1).default("Asia/Kolkata"),
-  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-  DB_POOL_MAX: z.coerce.number().int().positive().max(100).default(10),
+  NODE_ENV: emptyToUndefined(z.enum(["development", "test", "production"]).default("development")),
+  APP_URL: emptyToUndefined(z.string().url().default("http://localhost:3000")),
+  TZ: emptyToUndefined(z.string().min(1).default("UTC")),
+  DISPLAY_TIMEZONE: emptyToUndefined(z.string().min(1).default("Asia/Kolkata")),
+  LOG_LEVEL: emptyToUndefined(
+    z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  ),
+  DB_POOL_MAX: emptyToUndefined(z.coerce.number().int().positive().max(100).default(10)),
+  // Required-when-provided secrets/URLs: do NOT coerce "" -> undefined so empty strings fail closed.
   DATABASE_URL: z.string().min(1).optional(),
-  DATABASE_MIGRATION_URL: z.string().min(1).optional(),
-  TEST_DATABASE_URL: z.string().min(1).optional(),
-  TEST_DATABASE_MIGRATION_URL: z.string().min(1).optional(),
+  DATABASE_MIGRATION_URL: optionalNonEmpty(),
+  TEST_DATABASE_URL: optionalNonEmpty(),
+  TEST_DATABASE_MIGRATION_URL: optionalNonEmpty(),
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
-  BETTER_AUTH_URL: z.string().url().optional(),
-  STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
-  STORAGE_LOCAL_DIR: z.string().min(1).default(".quados-storage"),
-  S3_BUCKET: z.string().min(1).optional(),
-  S3_REGION: z.string().min(1).default("auto"),
-  S3_ENDPOINT: z.string().url().optional(),
-  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
-  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
-  S3_FORCE_PATH_STYLE: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
-  EMAIL_PROVIDER: z.enum(["console", "smtp", "resend"]).default("console"),
-  EMAIL_FROM: z.string().min(1).default("noreply@quados.local"),
-  SMTP_HOST: z.string().min(1).optional(),
-  SMTP_PORT: z.coerce.number().int().positive().max(65535).optional(),
-  SMTP_SECURE: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
-  SMTP_USER: z.string().min(1).optional(),
-  SMTP_PASS: z.string().min(1).optional(),
-  RESEND_API_KEY: z.string().min(1).optional(),
-  JOBS_IN_PROCESS: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
+  BETTER_AUTH_URL: optionalUrl(),
+  TRUSTED_ORIGINS: optionalNonEmpty(),
+  STORAGE_PROVIDER: emptyToUndefined(z.enum(["local", "s3"]).default("local")),
+  STORAGE_LOCAL_DIR: emptyToUndefined(z.string().min(1).default(".quados-storage")),
+  S3_BUCKET: optionalNonEmpty(),
+  S3_REGION: emptyToUndefined(z.string().min(1).default("auto")),
+  S3_ENDPOINT: optionalUrl(),
+  S3_ACCESS_KEY_ID: optionalNonEmpty(),
+  S3_SECRET_ACCESS_KEY: optionalNonEmpty(),
+  S3_FORCE_PATH_STYLE: defaultedBool("false"),
+  EMAIL_PROVIDER: emptyToUndefined(z.enum(["console", "smtp", "resend"]).default("console")),
+  EMAIL_FROM: emptyToUndefined(z.string().min(1).default("noreply@quados.local")),
+  SMTP_HOST: optionalNonEmpty(),
+  SMTP_PORT: emptyToUndefined(z.coerce.number().int().positive().max(65535).optional()),
+  SMTP_SECURE: defaultedBool("false"),
+  SMTP_USER: optionalNonEmpty(),
+  SMTP_PASS: optionalNonEmpty(),
+  RESEND_API_KEY: optionalNonEmpty(),
+  JOBS_IN_PROCESS: defaultedBool("false"),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
