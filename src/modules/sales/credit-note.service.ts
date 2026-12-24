@@ -96,7 +96,7 @@ export async function createDraftCreditNote(
       throw new ConflictError("Credit notes can only be issued against POSTED invoices");
     }
 
-    const { branch } = await resolvePartyBranchCompany(tx, {
+    const { company, branch } = await resolvePartyBranchCompany(tx, {
       organizationId: ctx.organizationId,
       companyId: invoice.companyId,
       branchId: invoice.branchId,
@@ -119,7 +119,10 @@ export async function createDraftCreditNote(
       lines: input.lines,
     });
 
-    const financialYear = getIndianFinancialYearLabel(input.creditNoteDate);
+    const financialYear = getIndianFinancialYearLabel(
+      input.creditNoteDate,
+      company.financialYearStartMonth,
+    );
 
     const [created] = await tx
       .insert(creditNotes)

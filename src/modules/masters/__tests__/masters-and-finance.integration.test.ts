@@ -28,12 +28,19 @@ import {
   updateParty,
 } from "@/modules/masters";
 import { onboardOrganization } from "@/modules/platform";
+import { getBalanceSheet } from "@/modules/reports";
 import { createAuth } from "@/server/auth";
 import type { TenantContext } from "@/server/auth/context";
 import { SYSTEM_ROLES, type Permission } from "@/server/auth/permissions";
 import { closeDbPool, getDb, withTenantTx } from "@/server/db";
 import * as schema from "@/server/db/schema";
-import { authSessions, documentSequences, idempotencyKeys, roles } from "@/server/db/schema";
+import {
+  authSessions,
+  companies,
+  documentSequences,
+  idempotencyKeys,
+  roles,
+} from "@/server/db/schema";
 import { withIdempotency } from "@/server/finance/idempotency";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
 import {
@@ -532,5 +539,54 @@ describe("Phase 4.1a Masters, GST seeding, FY sequences, idempotency & RLS (quad
     }
     expect(fkErr).toBeDefined();
     expect(getPgErrorCode(fkErr)).toBe("23503");
+  });
+
+  it("7. honors company.financialYearStartMonth (July–June) in allocateDocumentNumber and getBalanceSheet", async () => {
+    const [julCompany] = await withTenantTx(orgAId, (tx) =>
+      tx
+        .insert(companies)
+        .values({
+          organizationId: orgAId,
+          name: "July FY Co",
+          legalName: "July FY Co Pvt Ltd",
+          financialYearStartMonth: 7,
+          roundingMode: "nearest_rupee",
+          moduleFlags: { inventory: false, services: true },
+        })
+        .returning(),
+    );
+
+    const seqBefore = await withTenantTx(orgAId, (tx) =>
+      allocateDocumentNumber(tx, {
+        organizationId: orgAId,
+        companyId: julCompany!.id,
+        documentType: "SALES_INVOICE",
+        documentDate: "2026-06-15",
+      }),
+    );
+    const seqAfter = await withTenantTx(orgAId, (tx) =>
+      allocateDocumentNumber(tx, {
+        organizationId: orgAId,
+        companyId: julCompany!.id,
+        documentType: "SALES_INVOICE",
+        documentDate: "2026-07-15",
+      }),
+    );
+
+    expect(seqBefore.documentNumber).toBe("INV/25-26/0001");
+    expect(seqBefore.financialYear).toBe("FY2025-26");
+    expect(seqAfter.documentNumber).toBe("INV/26-27/0001");
+    expect(seqAfter.financialYear).toBe("FY2026-27");
+
+    const bsJune = await getBalanceSheet(ownerACtx, {
+      companyId: julCompany!.id,
+      asOfDate: "2026-06-15",
+    });
+    const bsJuly = await getBalanceSheet(ownerACtx, {
+      companyId: julCompany!.id,
+      asOfDate: "2026-07-15",
+    });
+    expect(bsJune.financialYear).toBe("FY2025-26");
+    expect(bsJuly.financialYear).toBe("FY2026-27");
   });
 });

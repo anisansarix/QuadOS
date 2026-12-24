@@ -29,10 +29,11 @@ import {
 import { createAuth } from "@/server/auth";
 import type { TenantContext } from "@/server/auth/context";
 import { SYSTEM_ROLES, type Permission } from "@/server/auth/permissions";
-import { closeDbPool, getDb } from "@/server/db";
+import { closeDbPool, getDb, withTenantTx } from "@/server/db";
 import * as schema from "@/server/db/schema";
-import { authSessions } from "@/server/db/schema";
+import { authSessions, documentDispatches } from "@/server/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/server/http/errors";
+import { processSendInvoiceEmailJob } from "@/server/jobs/handlers/send-invoice-email";
 import { startJobWorkers, stopJobWorkers } from "@/server/jobs/worker";
 import { LocalStorageProvider } from "@/server/storage";
 
@@ -349,5 +350,68 @@ describe("Phase 5.3 pg-boss async invoice PDF archiving & email dispatch (quados
     await expect(downloadArchivedDispatchPdf(ownerBCtx, queuedDispatchId)).rejects.toThrow(
       NotFoundError,
     );
+  });
+
+  it("marks dispatch FAILED if enqueue throws and recovers stale PROCESSING leases only after lease expiry", async () => {
+    // 1. Enqueue failure transitions row to FAILED instead of leaving it stranded in QUEUED
+    await expect(
+      queueInvoiceEmailDispatch(
+        ownerACtx,
+        postedInvoiceId,
+        { recipientEmail: "retry@dispatch-client.in" },
+        `disp-enq-fail-${runSuffix}`,
+        undefined,
+        {
+          enqueue: async () => {
+            throw new Error("Simulated pg-boss outage");
+          },
+        },
+      ),
+    ).rejects.toThrow("Simulated pg-boss outage");
+
+    const afterFail = await listInvoiceDispatches(ownerACtx, postedInvoiceId);
+    const failedRow = afterFail.find((r) => r.recipientEmail === "retry@dispatch-client.in");
+    expect(failedRow).toBeTruthy();
+    expect(failedRow!.status).toBe("FAILED");
+    expect(failedRow!.errorMessage).toBe("Failed to enqueue background email job");
+
+    // 2. Fresh PROCESSING row (< 5m) is skipped cleanly
+    const leaseStart = new Date("2026-06-01T10:00:00.000Z");
+    await withTenantTx(ownerACtx.organizationId, (tx) =>
+      tx
+        .update(documentDispatches)
+        .set({ status: "PROCESSING", errorMessage: null, updatedAt: leaseStart })
+        .where(eq(documentDispatches.id, failedRow!.id)),
+    );
+
+    const freshAttempt = await processSendInvoiceEmailJob(
+      {
+        organizationId: ownerACtx.organizationId,
+        dispatchId: failedRow!.id,
+        requestedByUserId: ownerACtx.user.id,
+      },
+      {
+        now: () => new Date("2026-06-01T10:04:00.000Z"), // 4 min < 5 min lease
+      },
+    );
+    expect(freshAttempt.status).toBe("SKIPPED");
+
+    // 3. Stale PROCESSING row (>= 5m) is reclaimed and completed to SENT
+    const storage = new LocalStorageProvider(tempStorageDir);
+    const staleAttempt = await processSendInvoiceEmailJob(
+      {
+        organizationId: ownerACtx.organizationId,
+        dispatchId: failedRow!.id,
+        requestedByUserId: ownerACtx.user.id,
+      },
+      {
+        storage,
+        now: () => new Date("2026-06-01T10:06:00.000Z"), // 6 min >= 5 min lease
+      },
+    );
+    expect(staleAttempt.status).toBe("SENT");
+
+    const rowsAfterRecover = await listInvoiceDispatches(ownerACtx, postedInvoiceId);
+    expect(rowsAfterRecover.find((r) => r.id === failedRow!.id)?.status).toBe("SENT");
   });
 });

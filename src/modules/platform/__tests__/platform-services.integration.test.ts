@@ -27,6 +27,7 @@ import {
   switchActiveOrganization,
   updateBranch,
   updateCompanySettings,
+  updateMember,
   updateMemberRole,
   updateMemberStatus,
   updateWarehouse,
@@ -479,6 +480,21 @@ describe("Phase 3.2 platform module services (quados_test as quados_app)", () =>
     await expect(
       updateMemberStatus(tradingAdminCtx, viewerMembershipId, "suspended"),
     ).rejects.toBeInstanceOf(ForbiddenError);
+
+    // Atomic updateMember rollback: demote viewer back to viewer while suspending sole active owner
+    await updateMemberRole(tradingOwnerCtx, tradingOwnerMembershipId, viewerRoleId);
+    await expect(
+      updateMember(tradingOwnerCtx, viewerMembershipId, {
+        roleId: viewerRoleId,
+        status: "suspended",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    const { members: afterRollback } = await listMembersAndRoles(tradingOwnerCtx);
+    expect(afterRollback.find((m) => m.membershipId === viewerMembershipId)?.roleId).toBe(
+      ownerRoleId,
+    );
+    expect(afterRollback.find((m) => m.membershipId === viewerMembershipId)?.status).toBe("active");
 
     const logs = await listAuditLogs(tradingOwnerCtx, {
       action: "member.role_updated",

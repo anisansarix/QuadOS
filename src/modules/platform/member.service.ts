@@ -82,10 +82,15 @@ export async function listMembersAndRoles(ctx: TenantContext) {
   });
 }
 
-export async function updateMemberRole(
+export interface UpdateMemberInput {
+  roleId?: string;
+  status?: MemberStatus;
+}
+
+export async function updateMember(
   ctx: TenantContext,
   membershipId: string,
-  roleId: string,
+  input: UpdateMemberInput,
   requestId?: string,
 ) {
   authorize(ctx, "member:manage");
@@ -111,39 +116,65 @@ export async function updateMemberRole(
           eq(organizationMemberships.id, membershipId),
         ),
       )
+      .for("update", { of: organizationMemberships })
       .limit(1);
 
     if (!existing) {
       throw new NotFoundError("Member not found");
     }
 
-    const [targetRole] = await tx
-      .select({ id: roles.id, slug: roles.slug })
-      .from(roles)
-      .where(and(eq(roles.organizationId, ctx.organizationId), eq(roles.id, roleId)))
-      .limit(1);
+    let nextRoleId = existing.roleId;
+    let nextRoleSlug = existing.currentRoleSlug;
+    let roleChanged = false;
 
-    if (!targetRole) {
-      throw new NotFoundError("Role not found");
+    if (input.roleId !== undefined) {
+      const [targetRole] = await tx
+        .select({ id: roles.id, slug: roles.slug })
+        .from(roles)
+        .where(and(eq(roles.organizationId, ctx.organizationId), eq(roles.id, input.roleId)))
+        .limit(1);
+
+      if (!targetRole) {
+        throw new NotFoundError("Role not found");
+      }
+
+      if (ctx.role.slug !== "owner") {
+        if (existing.currentRoleSlug === "owner" || targetRole.slug === "owner") {
+          throw new ForbiddenError("Only an organization owner can manage owner roles");
+        }
+      }
+
+      nextRoleId = targetRole.id;
+      nextRoleSlug = targetRole.slug;
+      roleChanged = true;
     }
 
-    if (ctx.role.slug !== "owner") {
-      if (existing.currentRoleSlug === "owner" || targetRole.slug === "owner") {
-        throw new ForbiddenError("Only an organization owner can manage owner roles");
+    let nextStatus = existing.status as MemberStatus;
+    let statusChanged = false;
+
+    if (input.status !== undefined) {
+      if (ctx.role.slug !== "owner" && existing.currentRoleSlug === "owner") {
+        throw new ForbiddenError("Only an organization owner can change an owner's status");
       }
+      nextStatus = input.status;
+      statusChanged = true;
     }
 
     if (
       existing.currentRoleSlug === "owner" &&
       existing.status === "active" &&
-      targetRole.slug !== "owner"
+      (nextRoleSlug !== "owner" || nextStatus !== "active")
     ) {
       await assertNotLastActiveOwner(tx, ctx.organizationId, membershipId);
     }
 
     const [updated] = await tx
       .update(organizationMemberships)
-      .set({ roleId: targetRole.id, updatedAt: sql`NOW()` })
+      .set({
+        ...(roleChanged ? { roleId: nextRoleId } : {}),
+        ...(statusChanged ? { status: nextStatus } : {}),
+        updatedAt: sql`NOW()`,
+      })
       .where(
         and(
           eq(organizationMemberships.organizationId, ctx.organizationId),
@@ -152,21 +183,47 @@ export async function updateMemberRole(
       )
       .returning();
 
-    await recordAuditLog(tx, {
-      organizationId: ctx.organizationId,
-      actorUserId: ctx.user.id,
-      action: "member.role_updated",
-      entityType: "organization_membership",
-      entityId: membershipId,
-      requestId,
-      metadata: {
-        fromRoleSlug: existing.currentRoleSlug,
-        toRoleSlug: targetRole.slug,
-      },
-    });
+    if (roleChanged) {
+      await recordAuditLog(tx, {
+        organizationId: ctx.organizationId,
+        actorUserId: ctx.user.id,
+        action: "member.role_updated",
+        entityType: "organization_membership",
+        entityId: membershipId,
+        requestId,
+        metadata: {
+          fromRoleSlug: existing.currentRoleSlug,
+          toRoleSlug: nextRoleSlug,
+        },
+      });
+    }
+
+    if (statusChanged) {
+      await recordAuditLog(tx, {
+        organizationId: ctx.organizationId,
+        actorUserId: ctx.user.id,
+        action: "member.status_updated",
+        entityType: "organization_membership",
+        entityId: membershipId,
+        requestId,
+        metadata: {
+          fromStatus: existing.status,
+          toStatus: nextStatus,
+        },
+      });
+    }
 
     return updated!;
   });
+}
+
+export async function updateMemberRole(
+  ctx: TenantContext,
+  membershipId: string,
+  roleId: string,
+  requestId?: string,
+) {
+  return updateMember(ctx, membershipId, { roleId }, requestId);
 }
 
 export async function updateMemberStatus(
@@ -175,70 +232,5 @@ export async function updateMemberStatus(
   status: MemberStatus,
   requestId?: string,
 ) {
-  authorize(ctx, "member:manage");
-  return withTenantTx(ctx.organizationId, async (tx) => {
-    const [existing] = await tx
-      .select({
-        id: organizationMemberships.id,
-        status: organizationMemberships.status,
-        currentRoleSlug: roles.slug,
-      })
-      .from(organizationMemberships)
-      .innerJoin(
-        roles,
-        and(
-          eq(roles.organizationId, organizationMemberships.organizationId),
-          eq(roles.id, organizationMemberships.roleId),
-        ),
-      )
-      .where(
-        and(
-          eq(organizationMemberships.organizationId, ctx.organizationId),
-          eq(organizationMemberships.id, membershipId),
-        ),
-      )
-      .limit(1);
-
-    if (!existing) {
-      throw new NotFoundError("Member not found");
-    }
-
-    if (ctx.role.slug !== "owner" && existing.currentRoleSlug === "owner") {
-      throw new ForbiddenError("Only an organization owner can change an owner's status");
-    }
-
-    if (
-      existing.currentRoleSlug === "owner" &&
-      existing.status === "active" &&
-      status !== "active"
-    ) {
-      await assertNotLastActiveOwner(tx, ctx.organizationId, membershipId);
-    }
-
-    const [updated] = await tx
-      .update(organizationMemberships)
-      .set({ status, updatedAt: sql`NOW()` })
-      .where(
-        and(
-          eq(organizationMemberships.organizationId, ctx.organizationId),
-          eq(organizationMemberships.id, membershipId),
-        ),
-      )
-      .returning();
-
-    await recordAuditLog(tx, {
-      organizationId: ctx.organizationId,
-      actorUserId: ctx.user.id,
-      action: "member.status_updated",
-      entityType: "organization_membership",
-      entityId: membershipId,
-      requestId,
-      metadata: {
-        fromStatus: existing.status,
-        toStatus: status,
-      },
-    });
-
-    return updated!;
-  });
+  return updateMember(ctx, membershipId, { status }, requestId);
 }

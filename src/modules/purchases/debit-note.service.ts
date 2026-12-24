@@ -107,7 +107,18 @@ export async function createDraftDebitNote(
       lines: input.lines,
     });
 
-    const financialYear = getIndianFinancialYearLabel(input.debitNoteDate);
+    const [company] = await tx
+      .select({ financialYearStartMonth: companies.financialYearStartMonth })
+      .from(companies)
+      .where(
+        and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, bill.companyId)),
+      )
+      .limit(1);
+
+    const financialYear = getIndianFinancialYearLabel(
+      input.debitNoteDate,
+      company?.financialYearStartMonth ?? 4,
+    );
 
     const [created] = await tx
       .insert(debitNotes)

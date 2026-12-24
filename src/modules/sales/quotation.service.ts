@@ -448,7 +448,7 @@ export async function convertQuotation(
           salesOrderId: null,
           invoiceDate: targetDate,
           dueDate,
-          financialYear: getIndianFinancialYearLabel(targetDate),
+          financialYear: getIndianFinancialYearLabel(targetDate, company.financialYearStartMonth),
           status: "DRAFT",
           paymentStatus: "UNPAID",
           placeOfSupplyStateCode,

@@ -401,7 +401,7 @@ export async function convertPurchaseOrderToBill(
         vendorBillDate: input.vendorBillDate ?? null,
         billDate,
         dueDate,
-        financialYear: getIndianFinancialYearLabel(billDate),
+        financialYear: getIndianFinancialYearLabel(billDate, company.financialYearStartMonth),
         status: "DRAFT",
         paymentStatus: "UNPAID",
         placeOfSupplyStateCode,

@@ -36,6 +36,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { RoundingMode } from "@/lib/gst";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 import { INDIAN_STATE_CODES, getIndianStateName } from "@/lib/india";
 import { formatInrAmountInWords, formatInrNumber, toDecimal } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
@@ -116,6 +117,8 @@ export function InvoiceDetailClient({
   canPost: boolean;
 }) {
   const router = useRouter();
+  const postIdemKey = useIdempotencyKey();
+  const receiptIdemKey = useIdempotencyKey();
   const isDraft = invoice.status === "DRAFT";
   const isPosted = invoice.status === "POSTED";
 
@@ -217,11 +220,14 @@ export function InvoiceDetailClient({
     setError(null);
     setSuccess(null);
     try {
+      const idempotencyKey = postIdemKey.getKey(
+        JSON.stringify({ action: "post_invoice", invoiceId: invoice.id }),
+      );
       const res = await fetch(`/api/v1/sales/invoices/${invoice.id}/post`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({}),
       });
@@ -233,6 +239,7 @@ export function InvoiceDetailClient({
         setError(json.error?.message ?? "Failed to post invoice.");
         return;
       }
+      postIdemKey.reset();
       setSuccess(`Invoice posted as ${json.data?.invoiceNumber ?? "sequential number"}.`);
       router.refresh();
     } catch {
@@ -249,25 +256,27 @@ export function InvoiceDetailClient({
     setSuccess(null);
     const gross = toDecimal(netAmount || "0").plus(toDecimal(tdsAmount || "0"));
     try {
+      const body = {
+        companyId: invoice.companyId,
+        branchId: invoice.branchId,
+        customerId: invoice.customerId,
+        paymentDate: receiptDate,
+        paymentMode,
+        referenceNumber: referenceNumber.trim() || null,
+        netAmount: toDecimal(netAmount || "0").toFixed(4),
+        tdsAmount: toDecimal(tdsAmount || "0").toFixed(4),
+        tdsSection: tdsSection.trim() || null,
+        notes: receiptNotes.trim() || null,
+        allocations: [{ salesInvoiceId: invoice.id, amount: gross.toFixed(4) }],
+      };
+      const idempotencyKey = receiptIdemKey.getKey(JSON.stringify({ action: "receipt", body }));
       const res = await fetch("/api/v1/sales/receipts", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          companyId: invoice.companyId,
-          branchId: invoice.branchId,
-          customerId: invoice.customerId,
-          paymentDate: receiptDate,
-          paymentMode,
-          referenceNumber: referenceNumber.trim() || null,
-          netAmount: toDecimal(netAmount || "0").toFixed(4),
-          tdsAmount: toDecimal(tdsAmount || "0").toFixed(4),
-          tdsSection: tdsSection.trim() || null,
-          notes: receiptNotes.trim() || null,
-          allocations: [{ salesInvoiceId: invoice.id, amount: gross.toFixed(4) }],
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as {
         data?: { paymentNumber?: string };
@@ -277,6 +286,7 @@ export function InvoiceDetailClient({
         setError(json.error?.message ?? "Failed to record payment receipt.");
         return;
       }
+      receiptIdemKey.reset();
       setSuccess(`Receipt ${json.data?.paymentNumber ?? ""} recorded.`);
       setShowReceiptForm(false);
       router.refresh();

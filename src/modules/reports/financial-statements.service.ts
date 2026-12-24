@@ -3,6 +3,7 @@ import { and, asc, eq, gte, lte } from "drizzle-orm";
 
 import { serializeCsv } from "@/lib/csv";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
+import { getFinancialYearStartAndLabel } from "@/lib/time";
 import type { BalanceSheetQuery, DateRangeReportQuery } from "@/modules/reports/schemas";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
@@ -59,25 +60,6 @@ export interface BalanceSheetReport {
   totalLiabilitiesAndEquity: string;
   difference: string;
   isBalanced: boolean;
-}
-
-function getFyStartAndLabel(
-  asOfIso: string,
-  fyStartMonth: number,
-): {
-  fyStartDate: string;
-  financialYear: string;
-} {
-  const [yStr, mStr] = asOfIso.split("-");
-  const year = Number(yStr);
-  const month = Number(mStr);
-  const startYear = month >= fyStartMonth ? year : year - 1;
-  const paddedMonth = String(fyStartMonth).padStart(2, "0");
-  const endYearShort = String(startYear + 1).slice(-2);
-  return {
-    fyStartDate: `${startYear}-${paddedMonth}-01`,
-    financialYear: `FY${startYear}-${endYearShort}`,
-  };
 }
 
 export async function getProfitAndLoss(
@@ -224,7 +206,7 @@ export async function getBalanceSheet(
       .limit(1);
     if (!company) throw new NotFoundError("Company not found");
 
-    const { fyStartDate, financialYear } = getFyStartAndLabel(
+    const { fyStartDate, financialYear } = getFinancialYearStartAndLabel(
       query.asOfDate,
       company.financialYearStartMonth || 4,
     );

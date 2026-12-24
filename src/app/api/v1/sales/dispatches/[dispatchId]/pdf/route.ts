@@ -8,10 +8,12 @@ import { enforceRateLimit } from "@/server/http/rate-limit";
 
 const dispatchIdSchema = z.string().uuid();
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request, context: { params: Promise<{ dispatchId: string }> }) {
   const requestId = getRequestId(request);
   try {
-    const ctx = await requireTenantContext();
+    const ctx = await requireTenantContext({ headers: request.headers });
     enforceRateLimit(request, {
       bucket: "pdf",
       limit: 60,

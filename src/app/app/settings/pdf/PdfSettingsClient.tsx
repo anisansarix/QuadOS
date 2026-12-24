@@ -371,7 +371,7 @@ export function PdfSettingsClient({
 
         {canUpdate ? (
           <div className="flex justify-end">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || !canUpdate}>
               {saving ? "Saving…" : "Save PDF Settings"}
             </Button>
           </div>

@@ -27,6 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { RoundingMode } from "@/lib/gst";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 import { INDIAN_STATE_CODES, getIndianStateName } from "@/lib/india";
 import { formatInrAmountInWords, formatInrNumber, toDecimal } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
@@ -107,6 +108,8 @@ export function PurchaseBillDetailClient({
   canPost: boolean;
 }) {
   const router = useRouter();
+  const postIdemKey = useIdempotencyKey();
+  const paymentIdemKey = useIdempotencyKey();
   const isDraft = bill.status === "DRAFT";
   const isPosted = bill.status === "POSTED";
   const hasBillTimeTds = toDecimal(bill.tdsAmount).gt(0);
@@ -245,11 +248,14 @@ export function PurchaseBillDetailClient({
         }
       }
 
+      const idempotencyKey = postIdemKey.getKey(
+        JSON.stringify({ action: "post_bill", billId: bill.id }),
+      );
       const res = await fetch(`/api/v1/purchases/bills/${bill.id}/post`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({}),
       });
@@ -261,6 +267,7 @@ export function PurchaseBillDetailClient({
         setError(json.error?.message ?? "Failed to post purchase bill.");
         return;
       }
+      postIdemKey.reset();
       setSuccess(`Purchase bill posted as ${json.data?.billNumber ?? "sequential number"}.`);
       router.refresh();
     } catch {
@@ -277,26 +284,30 @@ export function PurchaseBillDetailClient({
     setSuccess(null);
     const gross = toDecimal(netPaid || "0").plus(toDecimal(payTdsAmount || "0"));
     try {
+      const body = {
+        companyId: bill.companyId,
+        branchId: bill.branchId,
+        vendorId: bill.vendorId,
+        paymentDate,
+        paymentMode,
+        referenceNumber: referenceNumber.trim() || null,
+        netAmount: toDecimal(netPaid || "0").toFixed(4),
+        tdsAmount: toDecimal(payTdsAmount || "0").toFixed(4),
+        tdsSection: payTdsSection.trim() || null,
+        overrideTdsGuard,
+        notes: paymentNotes.trim() || null,
+        allocations: [{ purchaseBillId: bill.id, amount: gross.toFixed(4) }],
+      };
+      const idempotencyKey = paymentIdemKey.getKey(
+        JSON.stringify({ action: "payment_made", body }),
+      );
       const res = await fetch("/api/v1/purchases/payments", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          companyId: bill.companyId,
-          branchId: bill.branchId,
-          vendorId: bill.vendorId,
-          paymentDate,
-          paymentMode,
-          referenceNumber: referenceNumber.trim() || null,
-          netAmount: toDecimal(netPaid || "0").toFixed(4),
-          tdsAmount: toDecimal(payTdsAmount || "0").toFixed(4),
-          tdsSection: payTdsSection.trim() || null,
-          overrideTdsGuard,
-          notes: paymentNotes.trim() || null,
-          allocations: [{ purchaseBillId: bill.id, amount: gross.toFixed(4) }],
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as {
         data?: { paymentNumber?: string };
@@ -306,6 +317,7 @@ export function PurchaseBillDetailClient({
         setError(json.error?.message ?? "Failed to record payment.");
         return;
       }
+      paymentIdemKey.reset();
       setSuccess(`Payment ${json.data?.paymentNumber ?? ""} recorded.`);
       setShowPaymentForm(false);
       router.refresh();

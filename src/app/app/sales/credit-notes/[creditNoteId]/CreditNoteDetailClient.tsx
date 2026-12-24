@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 import { formatInrAmountInWords, formatInrNumber, toDecimal } from "@/lib/money";
 
 interface CreditNoteDetail {
@@ -70,6 +71,7 @@ export function CreditNoteDetailClient({
   canPost: boolean;
 }) {
   const router = useRouter();
+  const postIdemKey = useIdempotencyKey();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -79,11 +81,14 @@ export function CreditNoteDetailClient({
     setError(null);
     setSuccess(null);
     try {
+      const idempotencyKey = postIdemKey.getKey(
+        JSON.stringify({ action: "post_credit_note", creditNoteId: creditNote.id }),
+      );
       const res = await fetch(`/api/v1/sales/credit-notes/${creditNote.id}/post`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({}),
       });
@@ -95,6 +100,7 @@ export function CreditNoteDetailClient({
         setError(json.error?.message ?? "Failed to post credit note.");
         return;
       }
+      postIdemKey.reset();
       setSuccess(`Credit Note posted as ${json.data?.creditNoteNumber ?? "sequential number"}.`);
       router.refresh();
     } catch {

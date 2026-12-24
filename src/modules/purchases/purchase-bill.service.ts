@@ -122,7 +122,10 @@ export async function createDraftPurchaseBill(
     }
     const netPayable = grandTotal.minus(tdsAmount);
 
-    const financialYear = getIndianFinancialYearLabel(input.billDate);
+    const financialYear = getIndianFinancialYearLabel(
+      input.billDate,
+      company.financialYearStartMonth,
+    );
     const dueDate = input.dueDate ?? input.billDate;
 
     const [created] = await tx
@@ -282,6 +285,24 @@ export async function updateDraftPurchaseBill(
     }
     const nextNetPayable = nextGrandTotal.minus(nextTdsAmount);
 
+    let nextFinancialYear: string | undefined;
+    if (input.billDate !== undefined) {
+      const [company] = await tx
+        .select({ financialYearStartMonth: companies.financialYearStartMonth })
+        .from(companies)
+        .where(
+          and(
+            eq(companies.organizationId, ctx.organizationId),
+            eq(companies.id, existing.companyId),
+          ),
+        )
+        .limit(1);
+      nextFinancialYear = getIndianFinancialYearLabel(
+        input.billDate,
+        company?.financialYearStartMonth ?? 4,
+      );
+    }
+
     const [updated] = await tx
       .update(purchaseBills)
       .set({
@@ -293,7 +314,7 @@ export async function updateDraftPurchaseBill(
         ...(input.billDate !== undefined
           ? {
               billDate: input.billDate,
-              financialYear: getIndianFinancialYearLabel(input.billDate),
+              financialYear: nextFinancialYear,
             }
           : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),

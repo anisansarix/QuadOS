@@ -368,7 +368,7 @@ export async function convertSalesOrderToInvoice(
         salesOrderId: order.id,
         invoiceDate,
         dueDate,
-        financialYear: getIndianFinancialYearLabel(invoiceDate),
+        financialYear: getIndianFinancialYearLabel(invoiceDate, company.financialYearStartMonth),
         status: "DRAFT",
         paymentStatus: "UNPAID",
         placeOfSupplyStateCode,

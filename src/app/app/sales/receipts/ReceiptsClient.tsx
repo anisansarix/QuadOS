@@ -17,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 import { formatInrNumber, toDecimal } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
 
@@ -57,6 +58,7 @@ export function ReceiptsClient({
   canPost: boolean;
 }) {
   const router = useRouter();
+  const receiptIdemKey = useIdempotencyKey();
   const defaultBranch = branches.find((b) => b.isDefault) ?? branches[0];
   const [showCreate, setShowCreate] = useState(false);
 
@@ -89,25 +91,27 @@ export function ReceiptsClient({
 
     const gross = toDecimal(netAmount || "0").plus(toDecimal(tdsAmount || "0"));
     try {
+      const body = {
+        companyId,
+        branchId,
+        customerId: selectedInvoice.customerId,
+        paymentDate,
+        paymentMode,
+        referenceNumber: referenceNumber.trim() || null,
+        netAmount: toDecimal(netAmount || "0").toFixed(4),
+        tdsAmount: toDecimal(tdsAmount || "0").toFixed(4),
+        tdsSection: tdsSection.trim() || null,
+        notes: notes.trim() || null,
+        allocations: [{ salesInvoiceId: selectedInvoice.id, amount: gross.toFixed(4) }],
+      };
+      const idempotencyKey = receiptIdemKey.getKey(JSON.stringify({ action: "receipt", body }));
       const res = await fetch("/api/v1/sales/receipts", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          companyId,
-          branchId,
-          customerId: selectedInvoice.customerId,
-          paymentDate,
-          paymentMode,
-          referenceNumber: referenceNumber.trim() || null,
-          netAmount: toDecimal(netAmount || "0").toFixed(4),
-          tdsAmount: toDecimal(tdsAmount || "0").toFixed(4),
-          tdsSection: tdsSection.trim() || null,
-          notes: notes.trim() || null,
-          allocations: [{ salesInvoiceId: selectedInvoice.id, amount: gross.toFixed(4) }],
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as {
         data?: { paymentNumber?: string };
@@ -117,6 +121,7 @@ export function ReceiptsClient({
         setError(json.error?.message ?? "Failed to record payment receipt.");
         return;
       }
+      receiptIdemKey.reset();
       setSuccess(`Receipt ${json.data?.paymentNumber ?? ""} recorded.`);
       setShowCreate(false);
       router.refresh();

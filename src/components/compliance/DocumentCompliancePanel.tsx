@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import type { ComplianceDocumentType, TransportMode, VehicleType } from "@/lib/gst-compliance";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 
 export interface SerializedComplianceStatus {
   einvoice: {
@@ -79,6 +80,7 @@ export function DocumentCompliancePanel({
   canPost: boolean;
 }) {
   const router = useRouter();
+  const einvoiceIdemKey = useIdempotencyKey();
   const [status, setStatus] = useState<SerializedComplianceStatus>(initialStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,26 +150,31 @@ export function DocumentCompliancePanel({
     setSuccess(null);
     try {
       const isoAckDate = ackDate ? new Date(ackDate).toISOString() : new Date().toISOString();
+      const body = {
+        documentType,
+        documentId,
+        irn: irn.trim(),
+        ackNumber: ackNumber.trim(),
+        ackDate: isoAckDate,
+        signedQrCode: signedQrCode.trim(),
+      };
+      const idempotencyKey = einvoiceIdemKey.getKey(
+        JSON.stringify({ action: "einvoice_record", body }),
+      );
       const res = await fetch("/api/v1/compliance/einvoice/record", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          documentType,
-          documentId,
-          irn: irn.trim(),
-          ackNumber: ackNumber.trim(),
-          ackDate: isoAckDate,
-          signedQrCode: signedQrCode.trim(),
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
         setError(json.error?.message ?? "Failed to record E-Invoice acknowledgement.");
         return;
       }
+      einvoiceIdemKey.reset();
       setSuccess("Official IRP E-Invoice acknowledgement recorded. PDFs now include the IRN QR.");
       await refreshStatus();
     } catch {

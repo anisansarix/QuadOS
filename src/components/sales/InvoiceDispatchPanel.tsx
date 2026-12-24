@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 import {
   Table,
   TableBody,
@@ -52,6 +53,7 @@ export function InvoiceDispatchPanel({
   canSend: boolean;
 }) {
   const [dispatches, setDispatches] = useState<SerializedDispatch[]>(initialDispatches);
+  const dispatchIdemKey = useIdempotencyKey();
   const [recipientEmail, setRecipientEmail] = useState(defaultRecipientEmail ?? "");
   const [subject, setSubject] = useState(`Tax Invoice ${invoiceNumber ?? invoiceId.slice(0, 8)}`);
   const [messageBody, setMessageBody] = useState("");
@@ -83,23 +85,28 @@ export function InvoiceDispatchPanel({
     setError(null);
     setSuccess(null);
     try {
+      const body = {
+        recipientEmail: recipientEmail.trim(),
+        subject: subject.trim() || undefined,
+        messageBody: messageBody.trim() || null,
+      };
+      const idempotencyKey = dispatchIdemKey.getKey(
+        JSON.stringify({ action: "invoice_dispatch", invoiceId, body }),
+      );
       const res = await fetch(`/api/v1/sales/invoices/${invoiceId}/dispatches`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          recipientEmail: recipientEmail.trim(),
-          subject: subject.trim() || undefined,
-          messageBody: messageBody.trim() || null,
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
         setError(json.error?.message ?? "Failed to queue invoice email.");
         return;
       }
+      dispatchIdemKey.reset();
       setSuccess("Invoice PDF archiving & email dispatch queued via background worker.");
       await refreshDispatches();
     } catch {

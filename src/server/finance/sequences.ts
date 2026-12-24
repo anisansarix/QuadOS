@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { getIndianFinancialYearLabel } from "@/lib/time";
-import { documentSequences, type DocumentType } from "@/server/db/schema";
+import { companies, documentSequences, type DocumentType } from "@/server/db/schema";
 import type { TenantTransaction } from "@/server/db/tenant";
 
 const DEFAULT_PREFIXES: Record<DocumentType, string> = {
@@ -19,9 +19,12 @@ const DEFAULT_PREFIXES: Record<DocumentType, string> = {
 };
 
 function shortFySegment(financialYear: string): string {
-  // "FY2026-27" -> "26-27"
-  const match = /^FY(\d{2})(\d{2})-(\d{2})$/.exec(financialYear);
-  return match ? `${match[2]}-${match[3]}` : financialYear;
+  // "FY2026-27" -> "26-27"; "FY2026" -> "2026"
+  const rangeMatch = /^FY(\d{2})(\d{2})-(\d{2})$/.exec(financialYear);
+  if (rangeMatch) return `${rangeMatch[2]}-${rangeMatch[3]}`;
+  const singleMatch = /^FY(\d{4})$/.exec(financialYear);
+  if (singleMatch) return singleMatch[1]!;
+  return financialYear;
 }
 
 export interface AllocateSequenceParams {
@@ -50,7 +53,22 @@ export async function allocateDocumentNumber(
   tx: TenantTransaction,
   params: AllocateSequenceParams,
 ): Promise<AllocatedSequenceResult> {
-  const financialYear = getIndianFinancialYearLabel(params.documentDate);
+  let fyStartMonth = params.financialYearStartMonth;
+  if (fyStartMonth === undefined) {
+    const [company] = await tx
+      .select({ financialYearStartMonth: companies.financialYearStartMonth })
+      .from(companies)
+      .where(
+        and(
+          eq(companies.organizationId, params.organizationId),
+          eq(companies.id, params.companyId),
+        ),
+      )
+      .limit(1);
+    fyStartMonth = company?.financialYearStartMonth ?? 4;
+  }
+
+  const financialYear = getIndianFinancialYearLabel(params.documentDate, fyStartMonth);
   const branchId = params.branchId ?? null;
   const prefix = (params.customPrefix ?? DEFAULT_PREFIXES[params.documentType]).toUpperCase();
 

@@ -17,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 import { formatInrNumber, toDecimal } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
 
@@ -59,6 +60,7 @@ export function PaymentsMadeClient({
   canPost: boolean;
 }) {
   const router = useRouter();
+  const paymentIdemKey = useIdempotencyKey();
   const defaultBranch = branches.find((b) => b.isDefault) ?? branches[0];
   const [showCreate, setShowCreate] = useState(false);
 
@@ -93,26 +95,30 @@ export function PaymentsMadeClient({
 
     const gross = toDecimal(netAmount || "0").plus(toDecimal(tdsAmount || "0"));
     try {
+      const body = {
+        companyId,
+        branchId,
+        vendorId: selectedBill.vendorId,
+        paymentDate,
+        paymentMode,
+        referenceNumber: referenceNumber.trim() || null,
+        netAmount: toDecimal(netAmount || "0").toFixed(4),
+        tdsAmount: toDecimal(tdsAmount || "0").toFixed(4),
+        tdsSection: tdsSection.trim() || null,
+        overrideTdsGuard,
+        notes: notes.trim() || null,
+        allocations: [{ purchaseBillId: selectedBill.id, amount: gross.toFixed(4) }],
+      };
+      const idempotencyKey = paymentIdemKey.getKey(
+        JSON.stringify({ action: "payment_made", body }),
+      );
       const res = await fetch("/api/v1/purchases/payments", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          companyId,
-          branchId,
-          vendorId: selectedBill.vendorId,
-          paymentDate,
-          paymentMode,
-          referenceNumber: referenceNumber.trim() || null,
-          netAmount: toDecimal(netAmount || "0").toFixed(4),
-          tdsAmount: toDecimal(tdsAmount || "0").toFixed(4),
-          tdsSection: tdsSection.trim() || null,
-          overrideTdsGuard,
-          notes: notes.trim() || null,
-          allocations: [{ purchaseBillId: selectedBill.id, amount: gross.toFixed(4) }],
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as {
         data?: { paymentNumber?: string };
@@ -122,6 +128,7 @@ export function PaymentsMadeClient({
         setError(json.error?.message ?? "Failed to record payment.");
         return;
       }
+      paymentIdemKey.reset();
       setSuccess(`Payment ${json.data?.paymentNumber ?? ""} recorded.`);
       setShowCreate(false);
       router.refresh();

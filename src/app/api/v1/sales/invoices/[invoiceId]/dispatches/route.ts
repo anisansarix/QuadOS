@@ -13,10 +13,12 @@ import { enforceRateLimit } from "@/server/http/rate-limit";
 
 const invoiceIdSchema = z.string().uuid();
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request, context: { params: Promise<{ invoiceId: string }> }) {
   const requestId = getRequestId(request);
   try {
-    const ctx = await requireTenantContext();
+    const ctx = await requireTenantContext({ headers: request.headers });
     const { invoiceId } = await context.params;
     const parsedId = invoiceIdSchema.safeParse(invoiceId);
     if (!parsedId.success) {
@@ -33,7 +35,7 @@ export async function GET(request: Request, context: { params: Promise<{ invoice
 export async function POST(request: Request, context: { params: Promise<{ invoiceId: string }> }) {
   const requestId = getRequestId(request);
   try {
-    const ctx = await requireTenantContext();
+    const ctx = await requireTenantContext({ headers: request.headers });
     enforceRateLimit(request, {
       bucket: "dispatch",
       limit: 20,

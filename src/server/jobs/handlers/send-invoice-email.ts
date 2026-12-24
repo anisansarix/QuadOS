@@ -17,9 +17,13 @@ export const sendInvoiceEmailPayloadSchema = z.object({
 
 export type SendInvoiceEmailPayload = z.infer<typeof sendInvoiceEmailPayloadSchema>;
 
+export const DEFAULT_PROCESSING_LEASE_MS = 5 * 60 * 1000;
+
 export interface SendInvoiceEmailDeps {
   storage?: StorageProvider;
   email?: EmailProvider;
+  processingLeaseMs?: number;
+  now?: () => Date;
 }
 
 function sanitizeErrorMessage(err: unknown): string {
@@ -38,6 +42,8 @@ export async function processSendInvoiceEmailJob(
   const payload = sendInvoiceEmailPayloadSchema.parse(rawPayload);
   const storage = deps?.storage ?? getStorageProvider();
   const email = deps?.email ?? getEmailProvider();
+  const processingLeaseMs = deps?.processingLeaseMs ?? DEFAULT_PROCESSING_LEASE_MS;
+  const now = deps?.now ?? (() => new Date());
 
   // 1. Transition QUEUED/FAILED -> PROCESSING inside tenant RLS transaction
   const claimed = await withTenantTx(payload.organizationId, async (tx) => {
@@ -57,13 +63,31 @@ export async function processSendInvoiceEmailJob(
       throw new Error(`Dispatch record not found: ${payload.dispatchId}`);
     }
 
-    if (dispatch.status === "SENT" || dispatch.status === "PROCESSING") {
+    if (dispatch.status === "SENT") {
       return { skip: true as const, dispatch };
+    }
+
+    const currentTime = now();
+    if (dispatch.status === "PROCESSING") {
+      const ageMs = currentTime.getTime() - dispatch.updatedAt.getTime();
+      if (ageMs < processingLeaseMs) {
+        return { skip: true as const, dispatch };
+      }
+      logger.warn(
+        {
+          event: "job.send_invoice_email.stale_lease_recovered",
+          organizationId: payload.organizationId,
+          dispatchId: payload.dispatchId,
+          ageMs,
+          processingLeaseMs,
+        },
+        "Recovering stale PROCESSING invoice email dispatch lease",
+      );
     }
 
     const [updated] = await tx
       .update(documentDispatches)
-      .set({ status: "PROCESSING", errorMessage: null, updatedAt: new Date() })
+      .set({ status: "PROCESSING", errorMessage: null, updatedAt: currentTime })
       .where(
         and(
           eq(documentDispatches.organizationId, payload.organizationId),

@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useIdempotencyKey } from "@/lib/idempotency-client";
 import { formatInrNumber, toDecimal } from "@/lib/money";
 import { formatIstDate } from "@/lib/time";
 
@@ -73,6 +74,8 @@ export function OpeningBalancesClient({
   canWriteInventory: boolean;
 }) {
   const router = useRouter();
+  const glIdemKey = useIdempotencyKey();
+  const stockIdemKey = useIdempotencyKey();
   const defaultBranchId = branches.find((b) => b.isDefault)?.id ?? branches[0]?.id ?? "";
   const defaultWarehouseId = warehouses.find((w) => w.isDefault)?.id ?? warehouses[0]?.id ?? "";
   const bankAccountId =
@@ -149,20 +152,22 @@ export function OpeningBalancesClient({
           description: l.description.trim() || null,
         }));
 
+      const body = {
+        companyId,
+        branchId: glBranchId || null,
+        entryDate: glEntryDate,
+        narration: glNarration.trim() || null,
+        autoBalanceWithEquity: autoBalance,
+        lines: payloadLines,
+      };
+      const idempotencyKey = glIdemKey.getKey(JSON.stringify({ action: "opening_gl", body }));
       const res = await fetch("/api/v1/accounting/opening-balances", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          companyId,
-          branchId: glBranchId || null,
-          entryDate: glEntryDate,
-          narration: glNarration.trim() || null,
-          autoBalanceWithEquity: autoBalance,
-          lines: payloadLines,
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as {
         data?: { voucherNumber?: string };
@@ -172,6 +177,7 @@ export function OpeningBalancesClient({
         setError(json.error?.message ?? "Failed to post opening balance voucher.");
         return;
       }
+      glIdemKey.reset();
       setSuccess(`Opening balance voucher posted as ${json.data?.voucherNumber ?? "OB/..."}.`);
       router.refresh();
     } catch {
@@ -187,24 +193,26 @@ export function OpeningBalancesClient({
     setError(null);
     setSuccess(null);
     try {
+      const body = {
+        companyId,
+        branchId: defaultBranchId || null,
+        entryDate: stockDate,
+        narration: stockNarration.trim() || null,
+        lines: stockLines.map((l) => ({
+          warehouseId: stockWarehouseId,
+          itemId: l.itemId,
+          quantity: toDecimal(l.quantity || "0").toFixed(4),
+          unitCost: toDecimal(l.unitCost || "0").toFixed(4),
+        })),
+      };
+      const idempotencyKey = stockIdemKey.getKey(JSON.stringify({ action: "opening_stock", body }));
       const res = await fetch("/api/v1/accounting/opening-stock", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          companyId,
-          branchId: defaultBranchId || null,
-          entryDate: stockDate,
-          narration: stockNarration.trim() || null,
-          lines: stockLines.map((l) => ({
-            warehouseId: stockWarehouseId,
-            itemId: l.itemId,
-            quantity: toDecimal(l.quantity || "0").toFixed(4),
-            unitCost: toDecimal(l.unitCost || "0").toFixed(4),
-          })),
-        }),
+        body: JSON.stringify(body),
       });
       const json = (await res.json()) as {
         data?: { voucherNumber?: string };
@@ -214,6 +222,7 @@ export function OpeningBalancesClient({
         setError(json.error?.message ?? "Failed to post opening stock.");
         return;
       }
+      stockIdemKey.reset();
       setSuccess(`Opening stock voucher posted as ${json.data?.voucherNumber ?? "OB/..."}.`);
       router.refresh();
     } catch {

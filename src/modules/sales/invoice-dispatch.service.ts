@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { logger } from "@/lib/logger";
 import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
@@ -55,12 +56,21 @@ export async function listInvoiceDispatches(ctx: TenantContext, invoiceId: strin
   });
 }
 
+export interface QueueInvoiceEmailDeps {
+  enqueue?: (
+    queue: string,
+    payload: SendInvoiceEmailPayload,
+    opts: { retryLimit: number; retryBackoff: boolean },
+  ) => Promise<string | null>;
+}
+
 export async function queueInvoiceEmailDispatch(
   ctx: TenantContext,
   invoiceId: string,
   rawInput: QueueInvoiceEmailInput,
   idempotencyKey: string,
   requestId?: string,
+  deps?: QueueInvoiceEmailDeps,
 ) {
   authorize(ctx, "sales:write");
   const input = queueInvoiceEmailSchema.parse(rawInput);
@@ -140,34 +150,70 @@ export async function queueInvoiceEmailDispatch(
 
   // Only enqueue a pg-boss job when this is NOT an idempotent replay
   if (!txOutcome.replayed) {
-    const boss = await getJobQueue();
     const jobPayload: SendInvoiceEmailPayload = {
       organizationId: ctx.organizationId,
       dispatchId: txOutcome.result.id,
       requestedByUserId: ctx.user.id,
     };
-    const jobId = await boss.send(JOB_QUEUES.SEND_INVOICE_EMAIL, jobPayload, {
-      retryLimit: 3,
-      retryBackoff: true,
-    });
-
-    if (jobId) {
+    const enqueueOpts = { retryLimit: 3, retryBackoff: true };
+    let jobId: string | null = null;
+    try {
+      const enqueueFn =
+        deps?.enqueue ??
+        (async (queue, payload, opts) => {
+          const boss = await getJobQueue();
+          return boss.send(queue, payload, opts);
+        });
+      jobId = await enqueueFn(JOB_QUEUES.SEND_INVOICE_EMAIL, jobPayload, enqueueOpts);
+      if (!jobId) {
+        throw new Error("Background job queue returned empty jobId");
+      }
+    } catch (err) {
+      const safeError = "Failed to enqueue background email job";
+      logger.error(
+        {
+          err,
+          event: "job.send_invoice_email.enqueue_failed",
+          organizationId: ctx.organizationId,
+          dispatchId: txOutcome.result.id,
+        },
+        safeError,
+      );
       await withTenantTx(ctx.organizationId, async (tx) => {
         await tx
           .update(documentDispatches)
-          .set({ jobId, updatedAt: new Date() })
+          .set({
+            status: "FAILED",
+            errorMessage: safeError,
+            updatedAt: new Date(),
+          })
           .where(
             and(
               eq(documentDispatches.organizationId, ctx.organizationId),
               eq(documentDispatches.id, txOutcome.result.id),
             ),
           );
+      }).catch(() => {
+        // Preserve original enqueue error
       });
-      return {
-        replayed: false as const,
-        result: { ...txOutcome.result, jobId },
-      };
+      throw err;
     }
+
+    await withTenantTx(ctx.organizationId, async (tx) => {
+      await tx
+        .update(documentDispatches)
+        .set({ jobId, updatedAt: new Date() })
+        .where(
+          and(
+            eq(documentDispatches.organizationId, ctx.organizationId),
+            eq(documentDispatches.id, txOutcome.result.id),
+          ),
+        );
+    });
+    return {
+      replayed: false as const,
+      result: { ...txOutcome.result, jobId },
+    };
   }
 
   return txOutcome;

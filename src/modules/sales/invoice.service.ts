@@ -108,7 +108,10 @@ export async function createDraftInvoice(
       lines: input.lines,
     });
 
-    const financialYear = getIndianFinancialYearLabel(input.invoiceDate);
+    const financialYear = getIndianFinancialYearLabel(
+      input.invoiceDate,
+      company.financialYearStartMonth,
+    );
     const dueDate = input.dueDate ?? input.invoiceDate;
 
     const [created] = await tx
@@ -257,6 +260,24 @@ export async function updateDraftInvoice(
       };
     }
 
+    let nextFinancialYear: string | undefined;
+    if (input.invoiceDate !== undefined) {
+      const [company] = await tx
+        .select({ financialYearStartMonth: companies.financialYearStartMonth })
+        .from(companies)
+        .where(
+          and(
+            eq(companies.organizationId, ctx.organizationId),
+            eq(companies.id, existing.companyId),
+          ),
+        )
+        .limit(1);
+      nextFinancialYear = getIndianFinancialYearLabel(
+        input.invoiceDate,
+        company?.financialYearStartMonth ?? 4,
+      );
+    }
+
     const [updated] = await tx
       .update(salesInvoices)
       .set({
@@ -264,7 +285,7 @@ export async function updateDraftInvoice(
         ...(input.invoiceDate !== undefined
           ? {
               invoiceDate: input.invoiceDate,
-              financialYear: getIndianFinancialYearLabel(input.invoiceDate),
+              financialYear: nextFinancialYear,
             }
           : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
