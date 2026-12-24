@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 const alertVariants = cva("relative w-full rounded-md border px-4 py-3 text-sm", {
   variants: {
     variant: {
-      default: "border-neutral-200 bg-white text-neutral-900",
-      destructive: "border-red-200 bg-red-50 text-red-900",
-      success: "border-emerald-200 bg-emerald-50 text-emerald-900",
-      warning: "border-amber-200 bg-amber-50 text-amber-900",
+      default: "border-[#D6CEBE] bg-[#FCFBF8] text-[#182026]",
+      destructive: "border-[#E8BCBC] bg-[#FAE6E6] text-[#9B2626]",
+      success: "border-[#B6D3CE] bg-[#DFECEA] text-[#12443E]",
+      warning: "border-[#E2CB92] bg-[#F6ECD4] text-[#6E480E]",
     },
   },
   defaultVariants: {

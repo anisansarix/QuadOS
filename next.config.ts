@@ -11,8 +11,9 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
-  isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
-].join("; ");
+  // isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
+  isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:8400" : "script-src 'self' 'unsafe-inline'",isDev ? "connect-src 'self' http://localhost:8400" : "connect-src 'self'",
+ ].join("; ");
 
 const securityHeaders = [
   {
@@ -42,6 +43,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ["127.0.0.1"],
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["pdfmake", "pg-boss", "nodemailer"],
