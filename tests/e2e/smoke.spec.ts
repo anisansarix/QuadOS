@@ -44,13 +44,26 @@ test.describe("QuadOS Phase 2.3 standalone smoke suite", () => {
     expect(rawText.toLowerCase()).not.toContain("password");
   });
 
-  test("4. GET / includes baseline security headers", async ({ request }) => {
+  test("4. GET / includes hardened security headers and /api/health returns x-request-id", async ({
+    request,
+  }) => {
     const response = await request.get("/");
     expect(response.status()).toBe(200);
     const headers = response.headers();
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["x-frame-options"]).toBe("DENY");
     expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["permissions-policy"]).toContain("payment=()");
+    expect(headers["x-dns-prefetch-control"]).toBe("off");
+    expect(headers["content-security-policy"]).toContain("default-src 'self'");
+    expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+
+    const healthRes = await request.get("/api/health", {
+      headers: { "x-request-id": "smoke-req-123" },
+    });
+    expect(healthRes.status()).toBe(200);
+    expect(healthRes.headers()["x-request-id"]).toBe("smoke-req-123");
   });
 
   test("5. GET /api/v1/sales/invoices/:id/pdf rejects unauthenticated access with 401", async ({
@@ -60,5 +73,17 @@ test.describe("QuadOS Phase 2.3 standalone smoke suite", () => {
       "/api/v1/sales/invoices/00000000-0000-4000-8000-000000000000/pdf",
     );
     expect(response.status()).toBe(401);
+    expect(response.headers()["x-request-id"]).toBeTruthy();
+  });
+
+  test("6. Non-existent route renders accessible custom 404 page", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    const response = await page.goto("/this-page-does-not-exist-404");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go to Dashboard" })).toBeVisible();
+    expect(pageErrors).toEqual([]);
   });
 });

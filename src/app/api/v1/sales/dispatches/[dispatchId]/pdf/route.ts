@@ -4,6 +4,7 @@ import { downloadArchivedDispatchPdf } from "@/modules/sales";
 import { requireTenantContext } from "@/server/auth/context";
 import { getRequestId, handleApiError } from "@/server/http/api";
 import { ValidationError } from "@/server/http/errors";
+import { enforceRateLimit } from "@/server/http/rate-limit";
 
 const dispatchIdSchema = z.string().uuid();
 
@@ -11,6 +12,12 @@ export async function GET(request: Request, context: { params: Promise<{ dispatc
   const requestId = getRequestId(request);
   try {
     const ctx = await requireTenantContext();
+    enforceRateLimit(request, {
+      bucket: "pdf",
+      limit: 60,
+      windowMs: 60_000,
+      keySuffix: `${ctx.organizationId}:${ctx.user.id}`,
+    });
     const { dispatchId } = await context.params;
     const parsedId = dispatchIdSchema.safeParse(dispatchId);
     if (!parsedId.success) {

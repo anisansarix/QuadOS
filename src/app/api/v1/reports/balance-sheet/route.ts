@@ -4,6 +4,7 @@ import { balanceSheetQuerySchema, formatBalanceSheetCsv, getBalanceSheet } from 
 import { requireTenantContext } from "@/server/auth/context";
 import { getRequestId, handleApiError } from "@/server/http/api";
 import { ValidationError } from "@/server/http/errors";
+import { enforceRateLimit } from "@/server/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,12 @@ export async function GET(request: Request) {
     const report = await getBalanceSheet(ctx, parsed.data);
 
     if (url.searchParams.get("format") === "csv") {
+      enforceRateLimit(request, {
+        bucket: "export",
+        limit: 30,
+        windowMs: 60_000,
+        keySuffix: `${ctx.organizationId}:${ctx.user.id}`,
+      });
       const csv = formatBalanceSheetCsv(report);
       const filename = `balance-sheet-as-of-${parsed.data.asOfDate}.csv`;
       return new Response(csv, {

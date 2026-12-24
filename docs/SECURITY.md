@@ -32,19 +32,31 @@ Every mutation and sensitive read follows this fail-closed sequence:
 4. **Isolate in DB:** Execute inside `withTenantTx(ctx.organizationId, ...)` using `quados_app` (`NOBYPASSRLS`) with `SET LOCAL app.current_organization_id`.
 5. **Cross-Tenant Concealment:** Return `404 NOT_FOUND` (not `403`) when a referenced record ID does not exist inside the caller's tenant.
 
-## 4. Input Validation, Headers & Rate Limiting
+## 4. Input Validation, Headers, Correlation & Rate Limiting
 
 - **Boundary Validation:** Every API Route Handler and Server Action parses inputs with **Zod** using strict schemas (unknown fields rejected or stripped to prevent mass assignment).
-- **Output Safety:** Parameterized Drizzle queries exclusively (no string-interpolated SQL); React JSX escaping by default (avoid `dangerouslySetInnerHTML`).
-- **Security Headers:** Configure `Content-Security-Policy` (strict script/frame sources), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Strict-Transport-Security` (HTTPS environments).
-- **Rate Limiting (Zero Redis at MVP):** Protect auth endpoints (`/api/auth/*`), password resets, and high-impact posting/export endpoints with lightweight rate limiting backed by PostgreSQL or bounded in-memory sliding window (note: multi-instance cloud scaling should migrate shared limits to Postgres/edge WAF).
+- **Output Safety:** Parameterized Drizzle queries exclusively (no string-interpolated SQL); React JSX escaping by default (avoid `dangerouslySetInnerHTML`); App Router `error.tsx`, `app/error.tsx`, `global-error.tsx`, and `not-found.tsx` mask internal errors and render safe recovery UIs with optional opaque `digest` references.
+- **Request-ID Correlation:** `src/proxy.ts` matches `/app/:path*` and `/api/:path*`, propagates/sanitizes `x-request-id` (or generates `crypto.randomUUID()`), forwards it to route handlers, and echoes it on responses and structured Pino logs. Unexpected `500` responses always return `"Internal server error"` with zero SQL or stack-trace leakage.
+- **Security Headers (`next.config.ts`):**
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`
+  - `X-DNS-Prefetch-Control: off`
+  - `Content-Security-Policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'`
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains` (applied conditionally **only** when `APP_URL` or `BETTER_AUTH_URL` uses `https://` so local HTTP dev/E2E is never trapped in HSTS).
+  - *Note on `'unsafe-inline'`:* Next.js 16 static/standalone hydration scripts and Tailwind inline styles currently require `'unsafe-inline'` unless dynamic per-request nonce CSP is layered via middleware/reverse proxy.
+- **Rate Limiting (`src/server/http/rate-limit.ts`):**
+  - Bounded single-node fixed-window `InMemoryRateLimitStore` (automatic stale-bucket pruning + 10,000-entry hard cap) behind a `RateLimitStore` interface so a shared store can be plugged in for multi-replica SaaS deployments.
+  - Current per-tenant+user limits (`RATE_LIMIT_ENABLED` defaults to `true`): PDF generation (`60/min`), CSV & NIC JSON exports (`30/min`), email dispatch queueing (`20/min`), document posting (`60/min`). Exceeding a limit returns HTTP `429 RATE_LIMIT_EXCEEDED` with `Retry-After` and `X-RateLimit-*` headers.
+  - *Single-node scope note:* For horizontal multi-replica cloud deployments, back `RateLimitStore` with a shared store (PostgreSQL/edge WAF) and configure trusted proxy IP headers at the ingress layer.
 
 ## 5. File Upload & PDF Security
 
-- Store generated invoice PDFs and attachments behind `StorageProvider` with **private buckets/directories** and tenant-prefixed keys (`org/<organization_id>/<doc_type>/<id>.pdf`).
-- Enforce explicit MIME allowlists (`application/pdf`, `image/png`, `image/jpeg`) and maximum file size caps on uploads.
-- Serve downloads strictly via short-lived signed URLs (S3/R2) or authenticated proxy streams that verify tenant & permission ownership before streaming.
-- Never serve user-uploaded files with inline HTML/SVG execution headers (`Content-Disposition: attachment` for untrusted uploads).
+- Store generated invoice PDFs and attachments behind `StorageProvider` with **private buckets/directories** and tenant-prefixed keys (`orgs/<organization_id>/<doc_type>/<id>.pdf`).
+- `buildTenantStorageKey()` strictly validates UUIDs and rejects `..`, backslashes, null bytes, and absolute paths; `LocalStorageProvider` additionally asserts resolved paths stay inside `STORAGE_LOCAL_DIR`.
+- `pdfmake` (`PdfMakeRenderer`) enforces `setUrlAccessPolicy(() => false)` (SSRF blocked) and restricts `setLocalAccessPolicy` strictly to bundled Roboto TTF fonts.
+- Serve downloads strictly via authenticated tenant-verified streams with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
 
 ## 6. Secrets, Supply Chain & Audit Logging
 

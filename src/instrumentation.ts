@@ -6,12 +6,6 @@ export async function register() {
     return;
   }
 
-  const { startJobWorkers, stopJobWorkers } = await import("@/server/jobs/worker");
-  await startJobWorkers();
-
-  const onSignal = () => {
-    void stopJobWorkers();
-  };
-  process.once("SIGTERM", onSignal);
-  process.once("SIGINT", onSignal);
+  const { bootstrapInProcessWorkers } = await import("@/server/jobs/bootstrap");
+  await bootstrapInProcessWorkers();
 }
