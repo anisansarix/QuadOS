@@ -105,6 +105,20 @@ jobs:
       - name: Run PostgreSQL 16 RLS integration tests
         run: npm run test:integration
 
+      - name: Verify encrypted PG16 backup and live restore drill
+        env:
+          PGPASSWORD: ci_superuser_ephemeral_pw
+          BACKUP_DATABASE_URL: postgresql://quados_migrator:ci_migrator_ephemeral_pw@127.0.0.1:5432/quados_test
+          RESTORE_DRILL_DATABASE_URL: postgresql://quados_migrator:ci_migrator_ephemeral_pw@127.0.0.1:5432/quados_restore_drill
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE DATABASE quados_restore_drill OWNER quados_migrator;"
+          export BACKUP_ENCRYPTION_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+          DRILL_DIR="$(mktemp -d)"
+          trap 'rm -rf "$DRILL_DIR"' EXIT
+          node scripts/db/backup.mjs --out-dir "$DRILL_DIR"
+          node scripts/db/restore-drill.mjs --dir "$DRILL_DIR"
+
       - name: Build production standalone app
         run: npm run build
 
@@ -127,3 +141,59 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  docker-selfhost-smoke:
+    name: Self-Hosted Docker Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create ephemeral CI .env for docker compose
+        run: |
+          cat > .env <<'EOF'
+          POSTGRES_USER=postgres
+          POSTGRES_DB=quados
+          POSTGRES_PASSWORD=ci_ephemeral_pg_admin_pw_12345
+          QUADOS_MIGRATOR_PASSWORD=ci_ephemeral_migrator_pw_12345
+          QUADOS_APP_PASSWORD=ci_ephemeral_app_pw_12345
+          QUADOS_PORT=3000
+          APP_URL=http://127.0.0.1:3000
+          BETTER_AUTH_URL=http://127.0.0.1:3000
+          BETTER_AUTH_SECRET=ci_ephemeral_docker_auth_secret_min_32_chars_123456
+          STORAGE_PROVIDER=local
+          EMAIL_PROVIDER=console
+          JOBS_IN_PROCESS=true
+          RATE_LIMIT_ENABLED=true
+          EOF
+
+      - name: Build and boot self-hosted Docker stack
+        run: |
+          docker compose config --quiet
+          docker compose up --build -d --wait
+
+      - name: Verify health, readiness, headers, non-root user, and least-privilege env
+        run: |
+          curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:3000/api/health/ready | grep -q '"database":"ok"'
+          HEADERS="$(curl -fsSI http://127.0.0.1:3000/)"
+          echo "$HEADERS" | grep -iq 'x-frame-options: DENY'
+          echo "$HEADERS" | grep -iq 'content-security-policy:'
+          UID_VAL="$(docker compose exec -T quados-web id -u | tr -d '\r\n')"
+          test "$UID_VAL" = "1001"
+          echo "Verified quados-web runs as non-root UID=$UID_VAL"
+          MIG_CHECK="$(docker compose exec -T quados-web sh -c 'if [ -n "${DATABASE_MIGRATION_URL:-}" ]; then echo PRESENT; else echo UNSET; fi' | tr -d '\r\n')"
+          test "$MIG_CHECK" = "UNSET"
+          echo "Verified DATABASE_MIGRATION_URL is UNSET inside quados-web"
+
+      - name: Print compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Tear down Docker stack and clean ephemeral .env
+        if: always()
+        run: |
+          docker compose down -v --remove-orphans || true
+          rm -f .env

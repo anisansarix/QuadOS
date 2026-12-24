@@ -1,65 +1,66 @@
 # QuadOS — Deployment Guide
 
-- **Status:** Accepted (Phase 1.2 Technical Blueprint)
-- **Last Updated:** 2026-12-23
-- **Related Docs:** [PRD](./PRD.md), [Architecture](./ARCHITECTURE.md), [Database](./DATABASE.md), [Security](./SECURITY.md), [ADR-002](./decisions/002-postgres-portable-core.md)
+- **Status:** Active (Synchronized with Phase 6.2 Packaging)
+- **Last Updated:** 2026-12-24
+- **Related Docs:** [Architecture](./ARCHITECTURE.md), [Database](./DATABASE.md), [Security](./SECURITY.md), [Operations Runbook](./OPERATIONS_RUNBOOK.md), [Production Readiness Review](./PRODUCTION_READINESS_REVIEW.md)
 
 ## 1. Build & Packaging Strategy (Single Codebase Parity)
 
-- Both cloud SaaS and self-hosted deployments build from the same **Next.js `output: 'standalone'`** multi-stage Docker image.
-- **Container Hardening:** Minimal runtime base image, runs as a **non-root user**, read-only filesystem where feasible (writable mount only for local storage volume if enabled), and exposes `/api/health` (verifies app liveness + lightweight Postgres connectivity) for Docker/orchestrator healthchecks.
-- **Migrations:** Executed explicitly using `quados_migrator` before shifting traffic to a new container version; runtime containers connect strictly as `quados_app` (`NOBYPASSRLS`).
+- Both cloud SaaS and self-hosted deployments build from the same multi-stage non-root **`Dockerfile`** (`node:24-alpine`, `output: 'standalone'`, `USER quados` UID `1001`).
+- `drizzle/`, `scripts/db/migrate.mjs`, `drizzle-orm`, and `dotenv` are included in the runner image so the one-shot `quados-migrate` service executes cleanly without needing a separate migration image.
+- `public/` is intentionally omitted until static files are added to the repository.
+- **Healthcheck:** Native Node `fetch('http://127.0.0.1:3000/api/health')` inside the container (no `curl`/`wget` required in Alpine). Use `/api/health/ready` for database readiness probes.
 
-## 2. Self-Hosted Reference Architecture (Docker)
+## 2. Self-Hosted Reference Architecture (`docker-compose.yml`)
 
-Designed to run reliably on affordable Indian SMB VPS hardware (**2–4 GB RAM, 2 vCPU, SSD**):
+Designed for affordable Indian SMB VPS hardware (**2–4 GB RAM, 2 vCPU, SSD**):
 
-| Container | Image / Role | Storage & Notes |
+| Service | Role | Security & Storage |
 | :--- | :--- | :--- |
-| **`quados-web`** | QuadOS Next.js standalone image (serves web UI, API routes, and embedded `pg-boss` worker) | Connects to Postgres as `quados_app`. Mounts `/data/storage` volume when `STORAGE_PROVIDER=local`. |
-| **`postgres`** | `postgres:16-alpine` | Named persistent volume (`pgdata`). **No public port exposure** (bound to internal Docker network only). |
-| **`backup` *(optional sidecar / host cron)*** | Lightweight Postgres backup job | Runs nightly encrypted `pg_dump` with retention + optional off-site upload to S3-compatible/R2 bucket. |
+| **`postgres`** | `postgres:16-alpine` | Named volume `quados_pgdata`. Runs `docker/postgres/init-roles.sh` on first boot to create `quados_migrator` and `quados_app` (`NOBYPASSRLS`). **No host port exposed.** |
+| **`quados-migrate`** | One-shot init container (`node scripts/db/migrate.mjs`) | Receives **only** `DATABASE_MIGRATION_URL` (`quados_migrator`), runs Drizzle migrations `0000`–`0014`, bootstraps `pgboss` schema, and grants `quados_app` runtime privileges. |
+| **`quados-web`** | Next.js standalone server + embedded `pg-boss` worker (`JOBS_IN_PROCESS=true`) | Receives **only** `DATABASE_URL` (`quados_app` — never `DATABASE_MIGRATION_URL`). Mounts `quados_storage:/app/.quados-storage` when `STORAGE_PROVIDER=local`. |
+| **`quados-worker`** *(optional profile)* | `profiles: ["dedicated-worker"]` | Placeholder profile for scaling workers separately once a bundled JS worker entrypoint replaces `scripts/worker.mjs`. For MVP SMB deployments, keep `JOBS_IN_PROCESS=true` on `quados-web`. |
 
-- **Reverse Proxy:** Terminate TLS (HTTPS) in front of `quados-web` using Caddy, Nginx, or Traefik.
-- **Optional External Storage:** Set `STORAGE_PROVIDER=s3` to point self-hosted deployments at MinIO, Cloudflare R2, or AWS S3 instead of local disk.
-- **No Redis Required:** `pg-boss` uses the existing PostgreSQL 16+ container.
+### First-Time Self-Hosted Boot
+
+```bash
+cp .env.docker.example .env
+# Generate strong random secrets (32+ bytes each):
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# Edit .env with real secrets, APP_URL, BETTER_AUTH_URL, and optional SMTP/S3 settings
+docker compose up --build -d
+```
+
+- **Reverse Proxy (Mandatory for HTTPS):** Terminate TLS in front of `127.0.0.1:3000` using Caddy, Nginx, or Traefik. Setting `APP_URL`/`BETTER_AUTH_URL` to `https://...` automatically activates `Strict-Transport-Security`.
 
 ## 3. Cloud-Hosted Multi-Tenant SaaS Reference Architecture
 
 | Component | Recommended Target | Rationale |
 | :--- | :--- | :--- |
-| **Compute (Web + Worker)** | India-region or low-latency container host (e.g., Mumbai `ap-south-1`, Bangalore, or Singapore-peered) | Keeps latency low for Indian SMB users; supports scaling web & `pg-boss` workers independently when needed. |
-| **Database** | Managed PostgreSQL 16+ with **Point-in-Time Recovery (PITR)** and automated daily backups | Protects multi-tenant financial records against accidental loss or corruption. |
+| **Compute** | India-region container host (Mumbai `ap-south-1`, Bangalore, or Singapore-peered) | Low latency for Indian SMB users; single Docker image parity. |
+| **Database** | Managed PostgreSQL 16+ with **Point-in-Time Recovery (PITR)** and daily snapshots | Protects multi-tenant financial records against accidental loss. |
 | **Object Storage** | **Cloudflare R2** (`STORAGE_PROVIDER=s3`) | Verified `2026-12-23`: 10 GB free tier, \$0 egress, \$0.0185/GB-mo standard storage from Jan 1, 2027. |
-| **Email** | **Resend** or **AWS SES (`ap-south-1`)** | Reliable transactional delivery for invites, password resets, and invoice PDFs. |
-| **Observability** | Structured Pino JSON logs + **GlitchTip** or **Sentry** error tracking + uptime checks on `/api/health` | Fast incident triage with secret/PII redaction. |
+| **Email** | **Resend** (`EMAIL_PROVIDER=resend`) or **SMTP** (`EMAIL_PROVIDER=smtp`) | Reliable transactional delivery for tax invoice PDFs. |
+| **Observability** | Structured Pino JSON logs with `x-request-id` correlation + uptime probe on `/api/health/ready` | Fast triage without secret or PII leakage. |
 
 ## 4. Environment Variable Contract
 
-*Template only — never commit real values to Git.*
+See [.env.docker.example](../.env.docker.example) for self-hosted and [.env.example](../.env.example) for local development. Key groups:
+- **Database:** `DATABASE_URL` (`quados_app` runtime only), `DATABASE_MIGRATION_URL` (`quados_migrator` migrate/backup only), `DB_POOL_MAX`.
+- **Auth & App:** `APP_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` (min 32 chars), `LOG_LEVEL`.
+- **Storage:** `STORAGE_PROVIDER` (`local` | `s3`), `STORAGE_LOCAL_DIR`, `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`.
+- **Email:** `EMAIL_PROVIDER` (`console` | `smtp` | `resend`), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `RESEND_API_KEY`.
+- **Jobs & Rate Limits:** `JOBS_IN_PROCESS` (`true` | `false`), `RATE_LIMIT_ENABLED` (`true` | `false`).
+- **Backups:** `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY` (32-byte hex or base64), `RESTORE_DRILL_DATABASE_URL` (must end with `_drill` or `_restore`).
 
-| Group | Variables | Notes |
-| :--- | :--- | :--- |
-| **Core** | `NODE_ENV`, `APP_URL`, `TZ` (`UTC`), `DISPLAY_TIMEZONE` (`Asia/Kolkata`), `LOG_LEVEL` | `APP_URL` drives trusted origins and links in emails/PDFs. |
-| **Database** | `DATABASE_URL` (`quados_app`), `DATABASE_MIGRATION_URL` (`quados_migrator`), `DB_POOL_MAX` | Separate runtime (`NOBYPASSRLS`) and migration credentials. |
-| **Auth** | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS` | Generate cryptographically strong random secret (32+ bytes). |
-| **Storage** | `STORAGE_PROVIDER` (`local` \| `s3`), `LOCAL_STORAGE_PATH`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | S3 vars required only when `STORAGE_PROVIDER=s3`. |
-| **Email** | `EMAIL_PROVIDER` (`smtp` \| `resend` \| `ses`), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `RESEND_API_KEY`, `AWS_REGION` | Configure only the active provider's credentials. |
-| **Observability** | `SENTRY_DSN` / `GLITCHTIP_DSN`, `JOB_WORKER_ENABLED` (`true` \| `false`) | Allows splitting worker process later without code changes. |
+## 5. Encrypted Backups & Restore Drills
 
-## 5. Backup, Restore Drill & Migration Rollout Checklist
+- **Create encrypted backup:** `npm run db:backup` (uses `pg_dump --format=custom --no-owner --enable-row-security` so `FORCE ROW LEVEL SECURITY` tables dump cleanly as `quados_migrator` without superuser rights, encrypts with AES-256-GCM when `BACKUP_ENCRYPTION_KEY` is set, and writes a `.sha256` manifest).
+- **Verify backup / run live restore drill:** `npm run db:restore-drill -- --dir .quados-backups` (verifies SHA-256, decrypts, asserts core tables + `ROW SECURITY` + `POLICY` entries via `pg_restore --list`, and optionally restores into a scratch `_drill`/`_restore` DB).
 
-- **Backups:** Automated daily logical backup (`pg_dump -Fc`) encrypted at rest and replicated off-site (different host/bucket from the primary VPS), plus managed PITR on cloud SaaS. Retain minimum 30 daily + 12 monthly backups (confirm statutory retention period with CA — commonly 6–8 years for accounting records).
-- **Restore Drill (Mandatory before launch & quarterly):** Restore the latest backup into a **clean temporary PostgreSQL 16+ instance**, run row-count and trial-balance (`SUM(debit) = SUM(credit)`) checks, and verify sample invoice PDF downloads succeed.
-- **Safe Migration Rollout:**
-  1. Take/confirm pre-deploy backup or PITR checkpoint.
-  2. Run forward-only Drizzle migrations using `quados_migrator`.
-  3. Verify RLS policies and `quados_app` grants exist on any new tenant table.
-  4. Roll out new `quados-web` image and confirm `/api/health` returns `200 OK`.
-  5. Keep migrations backward-compatible (expand-and-contract) so image rollback remains safe.
+## 6. TCO & Verification Note
 
-## 6. TCO & Free-Tier Reality Note
-
-- **Never run production accounting data on pausing or no-PITR free tiers.** Free database tiers that auto-pause, lack PITR, or impose unpredictable connection limits create unacceptable downtime and data-loss risks for Indian SMB billing.
-- **Verified Pricing Reference (`2026-12-23`):** Only Cloudflare R2 pricing (10 GB free, \$0 egress, \$0.0185/GB-mo standard storage from Jan 1, 2027) is verified in this blueprint (see [ADR-002](./decisions/002-postgres-portable-core.md)).
-- **Unverified Regional Rates:** Specific Indian-region VPS, managed PostgreSQL (Mumbai/Bangalore), Resend/SES, and observability plan prices must be re-verified directly with vendors immediately prior to cloud provisioning.
+- **Never run production accounting data on pausing or no-PITR free tiers.**
+- **Verified Pricing (`2026-12-23`):** Only Cloudflare R2 pricing (10 GB free, \$0 egress, \$0.0185/GB-mo standard storage from Jan 1, 2027) is verified here. Re-verify Indian VPS, managed PostgreSQL, and email provider rates directly before provisioning.
+- **CI Container Verification:** Because Docker Desktop is not installed on the local Windows dev workstation, live `docker compose up --build -d --wait` verification runs in GitHub Actions (`docker-selfhost-smoke` job in `.github/workflows/ci.yml`).
