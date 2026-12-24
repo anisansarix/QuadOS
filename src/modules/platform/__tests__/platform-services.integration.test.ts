@@ -426,6 +426,17 @@ describe("Phase 3.2 platform module services (quados_test as quados_app)", () =>
     await expect(
       updateBranch(tradingOwnerCtx, secondBranch.id, { isActive: false }),
     ).rejects.toBeInstanceOf(ConflictError);
+
+    // Permit Indian GST state code '97' (Other Territory) per migration 0015
+    const otherTerritoryBranch = await createBranch(tradingOwnerCtx, {
+      companyId: tradingCompanyId,
+      name: "Other Territory Desk",
+      code: "OT97",
+      stateCode: "97",
+      isDefault: false,
+      isActive: true,
+    });
+    expect(otherTerritoryBranch.stateCode).toBe("97");
   });
 
   it("5. protects last active owner and permits demotion once a second owner exists", async () => {

@@ -29,14 +29,14 @@ CROSS JOIN (
     ('2250', 'Output GST Cess', 'LIABILITY', 'CESS_OUTPUT')
 ) AS v("code", "name", "account_type", "system_role")
 ON CONFLICT DO NOTHING;
-
+--> statement-breakpoint
 ALTER TABLE "branches"
   DROP CONSTRAINT IF EXISTS "branches_state_code_check";
-
+--> statement-breakpoint
 ALTER TABLE "branches"
   ADD CONSTRAINT "branches_state_code_check"
   CHECK ("state_code" ~ '^[0-3][0-9]$' OR "state_code" = '97');
-
+--> statement-breakpoint
 WITH ranked_defaults AS (
   SELECT
     "id",
@@ -51,7 +51,7 @@ UPDATE "warehouses" w
 SET "is_default" = false, "updated_at" = NOW()
 FROM ranked_defaults r
 WHERE w."id" = r."id" AND r.rn > 1;
-
+--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "warehouses_default_per_company_idx"
   ON "warehouses" ("organization_id", "company_id")
   WHERE "is_default" = true;
