@@ -127,7 +127,7 @@ export function AuditLogsClient({ initialEntries }: { initialEntries: AuditEntry
       <Card>
         <CardContent className="pt-5">
           {entries.length === 0 ? (
-            <p className="text-sm text-neutral-600">No audit entries matched.</p>
+            <p className="text-sm text-[var(--q-ink-muted)]">No audit entries matched.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -142,7 +142,7 @@ export function AuditLogsClient({ initialEntries }: { initialEntries: AuditEntry
               <TableBody>
                 {entries.map((entry) => (
                   <TableRow key={entry.id}>
-                    <TableCell className="text-xs whitespace-nowrap text-neutral-600">
+                    <TableCell className="text-xs whitespace-nowrap text-[var(--q-ink-muted)]">
                       {entry.timestampIst}
                     </TableCell>
                     <TableCell>
@@ -156,7 +156,7 @@ export function AuditLogsClient({ initialEntries }: { initialEntries: AuditEntry
                     <TableCell className="text-xs">
                       {entry.actorEmail ?? entry.actorName ?? "System"}
                     </TableCell>
-                    <TableCell className="max-w-xs truncate font-mono text-xs text-neutral-600">
+                    <TableCell className="max-w-xs truncate font-mono text-xs text-[var(--q-ink-muted)]">
                       {entry.metadataSummary}
                     </TableCell>
                   </TableRow>

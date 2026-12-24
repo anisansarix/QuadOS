@@ -64,9 +64,11 @@ Rendered at the top of the `/app/*` workspace in [AppShell.tsx](src/components/a
 - Company mode flag (`Inventory Active` vs `Services Mode`)
 - Locale & timezone stamp (`INR (en-IN) · IST Asia/Kolkata`)
 
-## Brand Mark
+## Brand Mark & Wordmark
 
-[QuadOSMark.tsx](src/components/brand/QuadOSMark.tsx) is a crisp geometric SVG mark: four rounded quadrants inside a `#182026` frame — Terracotta (Sales), Archival Paper (Purchases & Masters), and Steel Teal (Accounting & Compliance).
+- **Reference asset:** [quados-wordmark-reference.jpg](public/brand/quados-wordmark-reference.jpg) — official geometric `Quad` wordmark paired with a continuous infinity-`OS` ribbon loop.
+- **Full lockup:** [QuadOSLogo.tsx](src/components/brand/QuadOSLogo.tsx) renders `Quad` in `Inter Tight` Semibold joined to the vector infinity-`OS` stroke in `light` (on `#182026` dark slate) and `dark` (on `#F6F3EC` warm sandstone).
+- **Compact icon / favicon:** [QuadOSMark.tsx](src/components/brand/QuadOSMark.tsx) and [icon.svg](src/app/icon.svg) render the continuous infinity-`OS` ribbon mark inside a rounded `#182026` tile (with `mono-light` and `mono-dark` variants).
 
 ## Do / Don't
 

@@ -176,7 +176,7 @@ export function GlAccountsClient({
                   <TableCell>
                     <Badge variant="outline">{acct.accountType}</Badge>
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-neutral-500">
+                  <TableCell className="font-mono text-xs text-[var(--q-ink-subtle)]">
                     {acct.systemRole ?? "Custom"}
                   </TableCell>
                   <TableCell>
@@ -253,13 +253,13 @@ export function GlAccountsClient({
                 </Select>
               </div>
               <div className="flex items-center justify-between gap-4 sm:col-span-3">
-                <label className="flex items-center gap-2 text-sm text-neutral-800">
+                <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
                   <input
                     type="checkbox"
                     checked={editing?.isSystem ? true : isActive}
                     disabled={Boolean(editing?.isSystem)}
                     onChange={(e) => setIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-neutral-300"
+                    className="h-4 w-4 rounded border-[var(--q-border)]"
                   />
                   Active
                 </label>

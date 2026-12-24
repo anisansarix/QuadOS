@@ -121,7 +121,7 @@ export function InvoiceDispatchPanel({
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Mail className="h-5 w-5 text-neutral-700" aria-hidden="true" />
+            <Mail className="h-5 w-5 text-[var(--q-ink-muted)]" aria-hidden="true" />
             <CardTitle>Email Tax Invoice PDF</CardTitle>
           </div>
           <Button
@@ -189,9 +189,9 @@ export function InvoiceDispatchPanel({
         ) : null}
 
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-neutral-900">Dispatch History</h3>
+          <h3 className="text-sm font-semibold text-[var(--q-ink)]">Dispatch History</h3>
           {dispatches.length === 0 ? (
-            <p className="text-xs text-neutral-500">No email dispatches queued yet.</p>
+            <p className="text-xs text-[var(--q-ink-subtle)]">No email dispatches queued yet.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -206,7 +206,7 @@ export function InvoiceDispatchPanel({
               <TableBody>
                 {dispatches.map((d) => (
                   <TableRow key={d.id}>
-                    <TableCell className="text-xs text-neutral-600">
+                    <TableCell className="text-xs text-[var(--q-ink-muted)]">
                       {new Date(d.createdAt).toLocaleString("en-IN", {
                         timeZone: "Asia/Kolkata",
                       })}
@@ -218,7 +218,7 @@ export function InvoiceDispatchPanel({
                         <p className="mt-1 text-xs text-red-600">{d.errorMessage}</p>
                       ) : null}
                     </TableCell>
-                    <TableCell className="text-xs text-neutral-600">
+                    <TableCell className="text-xs text-[var(--q-ink-muted)]">
                       {d.emailProvider ?? "—"}
                     </TableCell>
                     <TableCell className="text-right">
@@ -230,7 +230,7 @@ export function InvoiceDispatchPanel({
                           </a>
                         </Button>
                       ) : (
-                        <span className="text-xs text-neutral-400">—</span>
+                        <span className="text-xs text-[var(--q-ink-subtle)]">—</span>
                       )}
                     </TableCell>
                   </TableRow>

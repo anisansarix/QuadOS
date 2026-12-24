@@ -15,5 +15,9 @@ export function SalesStatusBadge({ status }: { status: string }) {
           ? "warning"
           : "outline";
 
-  return <Badge variant={variant}>{status.replaceAll("_", " ")}</Badge>;
+  return (
+    <Badge variant={variant} className="min-w-[82px] justify-center uppercase">
+      {status.replaceAll("_", " ")}
+    </Badge>
+  );
 }

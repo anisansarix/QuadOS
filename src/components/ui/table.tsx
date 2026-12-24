@@ -21,7 +21,10 @@ const TableHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <thead
     ref={ref}
-    className={cn("bg-[#EFEAE0] [&_tr]:border-b [&_tr]:border-[#D6CEBE]", className)}
+    className={cn(
+      "bg-[var(--q-surface-muted)] [&_tr]:border-b [&_tr]:border-[var(--q-border)]",
+      className,
+    )}
     {...props}
   />
 ));
@@ -39,7 +42,10 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
   ({ className, ...props }, ref) => (
     <tr
       ref={ref}
-      className={cn("border-b border-[#E3DCD0] transition-colors hover:bg-[#F6F3EC]/80", className)}
+      className={cn(
+        "border-b border-[var(--q-border-subtle)] transition-colors hover:bg-[var(--q-canvas)]/80",
+        className,
+      )}
       {...props}
     />
   ),
@@ -53,7 +59,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-10 px-3.5 text-left align-middle text-[11px] font-semibold tracking-wider text-[#4A555C] uppercase",
+      "h-10 px-3.5 text-left align-middle text-[11px] font-semibold tracking-wider text-[var(--q-ink-muted)] uppercase",
       className,
     )}
     {...props}
@@ -65,7 +71,11 @@ const TableCell = React.forwardRef<
   HTMLTableCellElement,
   React.TdHTMLAttributes<HTMLTableCellElement>
 >(({ className, ...props }, ref) => (
-  <td ref={ref} className={cn("px-3.5 py-2.5 align-middle text-[#182026]", className)} {...props} />
+  <td
+    ref={ref}
+    className={cn("px-3.5 py-[var(--q-cell-py)] align-middle text-[var(--q-ink)]", className)}
+    {...props}
+  />
 ));
 TableCell.displayName = "TableCell";
 

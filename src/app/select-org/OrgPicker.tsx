@@ -56,11 +56,11 @@ export function OrgPicker({ organizations }: { organizations: OrgPickerItem[] })
         {organizations.map((org) => (
           <div
             key={org.organizationId}
-            className="flex items-center justify-between gap-4 rounded-md border border-neutral-200 p-3"
+            className="flex items-center justify-between gap-4 rounded-md border border-[var(--q-border)] p-3"
           >
             <div>
-              <p className="font-medium text-neutral-950">{org.name}</p>
-              <p className="text-xs text-neutral-500">{org.slug}</p>
+              <p className="font-medium text-[var(--q-ink)]">{org.name}</p>
+              <p className="text-xs text-[var(--q-ink-subtle)]">{org.slug}</p>
             </div>
             <div className="flex items-center gap-2">
               <Badge variant="outline">{org.roleName}</Badge>

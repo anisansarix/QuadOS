@@ -208,7 +208,7 @@ export function StockReportsClient({
             </CardHeader>
             <CardContent>
               {summary.rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-neutral-500">
+                <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
                   No stock balances recorded yet.
                 </p>
               ) : (
@@ -294,7 +294,7 @@ export function StockReportsClient({
             </CardHeader>
             <CardContent>
               {ledger.rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-neutral-500">
+                <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
                   No stock movements found.
                 </p>
               ) : (

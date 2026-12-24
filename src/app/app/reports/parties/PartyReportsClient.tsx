@@ -194,7 +194,7 @@ export function PartyReportsClient({
             </CardHeader>
             <CardContent>
               {aging.rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-neutral-500">
+                <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
                   No open balances found as of {aging.asOfDate}.
                 </p>
               ) : (
@@ -217,7 +217,7 @@ export function PartyReportsClient({
                         <TableRow key={r.partyId}>
                           <TableCell className="font-medium">
                             {r.partyName}{" "}
-                            <span className="text-xs text-neutral-500">({r.partyCode})</span>
+                            <span className="text-xs text-[var(--q-ink-subtle)]">({r.partyCode})</span>
                           </TableCell>
                           <TableCell className="text-right font-mono">{r.openDocCount}</TableCell>
                           <TableCell className="text-right font-mono">
@@ -240,7 +240,7 @@ export function PartyReportsClient({
                           </TableCell>
                         </TableRow>
                       ))}
-                      <TableRow className="bg-neutral-50 font-semibold">
+                      <TableRow className="bg-[var(--q-canvas)] font-semibold">
                         <TableCell colSpan={2}>Grand Totals</TableCell>
                         <TableCell className="text-right font-mono">
                           ₹{formatInrNumber(aging.totals.current)}
@@ -326,7 +326,7 @@ export function PartyReportsClient({
               </CardHeader>
               <CardContent>
                 {ledger.entries.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-neutral-500">
+                  <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
                     No AR/AP entries found for this party in the selected range.
                   </p>
                 ) : (
@@ -349,7 +349,7 @@ export function PartyReportsClient({
                             <TableCell>{entry.entryDate}</TableCell>
                             <TableCell className="font-mono text-xs">{entry.entryNumber}</TableCell>
                             <TableCell className="text-xs">{entry.sourceDocType}</TableCell>
-                            <TableCell className="text-sm text-neutral-600">
+                            <TableCell className="text-sm text-[var(--q-ink-muted)]">
                               {entry.description}
                             </TableCell>
                             <TableCell className="text-right font-mono">

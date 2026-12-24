@@ -45,8 +45,8 @@ export default async function PurchaseBillsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Purchase Bills</h1>
-          <p className="text-sm text-neutral-600">
+          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">Purchase Bills</h1>
+          <p className="text-sm text-[var(--q-ink-muted)]">
             Record vendor bills / GRN with AS-2 weighted-average stock-in, Input GST, and optional
             bill-time TDS.
           </p>

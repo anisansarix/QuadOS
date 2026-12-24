@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, Container, Cloud, Lock, Scale, Layers } from "lucide-react";
 
+import { QuadOSLogo } from "@/components/brand/QuadOSLogo";
 import { QuadOSMark } from "@/components/brand/QuadOSMark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,11 +85,8 @@ export default function HomePage() {
     <div className="min-h-screen bg-[#F6F3EC] text-[#182026]">
       <header className="sticky top-0 z-20 border-b border-[#D6CEBE] bg-[#F6F3EC]/95 backdrop-blur-xs">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <QuadOSMark size="md" />
-            <span className="font-[family-name:var(--font-inter-tight)] text-xl font-semibold tracking-tight text-[#182026]">
-              QuadOS
-            </span>
+          <Link href="/" className="flex items-center">
+            <QuadOSLogo tone="dark" size="lg" />
           </Link>
 
           <nav aria-label="Primary" className="hidden items-center gap-7 text-sm md:flex">
@@ -124,7 +122,7 @@ export default function HomePage() {
         <section className="border-b border-[#D6CEBE]">
           <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.92fr_1.28fr] lg:items-center lg:gap-12 lg:px-8 lg:py-24">
             <div className="space-y-6">
-              <h1 className="font-[family-name:var(--font-inter-tight)] text-4xl leading-[1.06] font-semibold tracking-[-0.03em] text-[#182026] sm:text-5xl">
+              <h1 className="font-[family-name:var(--q-font-display)] text-4xl leading-[1.06] font-semibold tracking-[-0.03em] text-[#182026] sm:text-5xl">
                 Audit-safe ERP built for Indian B2B trading and services.
               </h1>
               <p className="max-w-lg text-base leading-relaxed text-[#4A555C] sm:text-[17px]">
@@ -193,7 +191,7 @@ export default function HomePage() {
                   <p className="text-[10px] font-semibold tracking-wider text-[#5F6A72] uppercase">
                     Receivables
                   </p>
-                  <p className="mt-1 font-[family-name:var(--font-inter-tight)] text-[15px] font-semibold whitespace-nowrap text-[#182026] sm:text-xl">
+                  <p className="mt-1 font-[family-name:var(--q-font-display)] text-[15px] font-semibold whitespace-nowrap text-[#182026] sm:text-xl">
                     ₹18,42,650
                   </p>
                 </div>
@@ -201,7 +199,7 @@ export default function HomePage() {
                   <p className="text-[10px] font-semibold tracking-wider text-[#5F6A72] uppercase">
                     Net GST
                   </p>
-                  <p className="mt-1 font-[family-name:var(--font-inter-tight)] text-[15px] font-semibold whitespace-nowrap text-[#182026] sm:text-xl">
+                  <p className="mt-1 font-[family-name:var(--q-font-display)] text-[15px] font-semibold whitespace-nowrap text-[#182026] sm:text-xl">
                     ₹3,24,180
                   </p>
                 </div>
@@ -209,7 +207,7 @@ export default function HomePage() {
                   <p className="text-[10px] font-semibold tracking-wider text-[#5F6A72] uppercase">
                     Stock Value
                   </p>
-                  <p className="mt-1 font-[family-name:var(--font-inter-tight)] text-[15px] font-semibold whitespace-nowrap text-[#182026] sm:text-xl">
+                  <p className="mt-1 font-[family-name:var(--q-font-display)] text-[15px] font-semibold whitespace-nowrap text-[#182026] sm:text-xl">
                     ₹29,60,125
                   </p>
                 </div>
@@ -246,7 +244,7 @@ export default function HomePage() {
                         <td className="px-2.5 py-3">
                           <Badge
                             variant={inv.variant}
-                            className="w-[62px] justify-center px-0 py-0 text-[10px]"
+                            className="min-w-[68px] justify-center px-1.5 py-0 text-[10px]"
                           >
                             {inv.status}
                           </Badge>
@@ -265,7 +263,7 @@ export default function HomePage() {
 
         <section id="capabilities" className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="max-w-2xl space-y-2 pb-8">
-            <h2 className="font-[family-name:var(--font-inter-tight)] text-2xl font-semibold tracking-tight text-[#182026] sm:text-3xl">
+            <h2 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[#182026] sm:text-3xl">
               Complete operational core for trading and service firms
             </h2>
             <p className="text-sm text-[#4A555C] sm:text-base">
@@ -283,7 +281,7 @@ export default function HomePage() {
                 <span className="inline-flex w-12 items-center justify-center rounded-[3px] border border-[#D6CEBE] bg-[#EFEAE0] py-0.5 font-mono text-[11px] font-semibold text-[#33414C]">
                   {cap.tag}
                 </span>
-                <h3 className="font-[family-name:var(--font-inter-tight)] text-lg font-semibold text-[#182026]">
+                <h3 className="font-[family-name:var(--q-font-display)] text-lg font-semibold text-[#182026]">
                   {cap.area}
                 </h3>
                 <p className="text-sm leading-relaxed text-[#4A555C]">{cap.summary}</p>
@@ -295,7 +293,7 @@ export default function HomePage() {
         <section id="deployment" className="border-y border-[#0F1519] bg-[#182026] text-[#E8E3D9]">
           <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
             <div className="max-w-2xl space-y-2 pb-10">
-              <h2 className="font-[family-name:var(--font-inter-tight)] text-2xl font-semibold tracking-tight text-[#FCFBF8] sm:text-3xl">
+              <h2 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[#FCFBF8] sm:text-3xl">
                 One codebase. Two deployment models.
               </h2>
               <p className="text-sm text-[#CBD2D7] sm:text-base">
@@ -308,7 +306,7 @@ export default function HomePage() {
               <div className="space-y-4 bg-[#182026] p-6 sm:p-8">
                 <div className="flex items-center gap-2.5 text-[#FCFBF8]">
                   <Cloud className="h-5 w-5 text-[#E4BDAE]" aria-hidden="true" />
-                  <h3 className="font-[family-name:var(--font-inter-tight)] text-xl font-semibold">
+                  <h3 className="font-[family-name:var(--q-font-display)] text-xl font-semibold">
                     Cloud Multi-Tenant SaaS
                   </h3>
                 </div>
@@ -335,7 +333,7 @@ export default function HomePage() {
               <div className="space-y-4 bg-[#1E272E] p-6 sm:p-8">
                 <div className="flex items-center gap-2.5 text-[#FCFBF8]">
                   <Container className="h-5 w-5 text-[#88C5BD]" aria-hidden="true" />
-                  <h3 className="font-[family-name:var(--font-inter-tight)] text-xl font-semibold">
+                  <h3 className="font-[family-name:var(--q-font-display)] text-xl font-semibold">
                     Self-Hosted Docker
                   </h3>
                 </div>
@@ -366,7 +364,7 @@ export default function HomePage() {
           <div className="grid gap-8 md:grid-cols-3">
             <div className="space-y-2">
               <Scale className="h-5 w-5 text-[#B44C2A]" aria-hidden="true" />
-              <h3 className="font-[family-name:var(--font-inter-tight)] text-lg font-semibold text-[#182026]">
+              <h3 className="font-[family-name:var(--q-font-display)] text-lg font-semibold text-[#182026]">
                 Immutable posted records
               </h3>
               <p className="text-sm leading-relaxed text-[#4A555C]">
@@ -377,7 +375,7 @@ export default function HomePage() {
             </div>
             <div className="space-y-2">
               <Lock className="h-5 w-5 text-[#1B6B63]" aria-hidden="true" />
-              <h3 className="font-[family-name:var(--font-inter-tight)] text-lg font-semibold text-[#182026]">
+              <h3 className="font-[family-name:var(--q-font-display)] text-lg font-semibold text-[#182026]">
                 Tenant isolation at DB layer
               </h3>
               <p className="text-sm leading-relaxed text-[#4A555C]">
@@ -387,7 +385,7 @@ export default function HomePage() {
             </div>
             <div className="space-y-2">
               <Layers className="h-5 w-5 text-[#33414C]" aria-hidden="true" />
-              <h3 className="font-[family-name:var(--font-inter-tight)] text-lg font-semibold text-[#182026]">
+              <h3 className="font-[family-name:var(--q-font-display)] text-lg font-semibold text-[#182026]">
                 India-first as data
               </h3>
               <p className="text-sm leading-relaxed text-[#4A555C]">

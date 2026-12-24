@@ -293,7 +293,7 @@ export function PurchaseOrdersClient({
         </CardHeader>
         <CardContent>
           {orders.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No purchase orders yet. Create your first purchase order to get started.
             </p>
           ) : (
@@ -316,7 +316,7 @@ export function PurchaseOrdersClient({
                       <TableCell className="font-medium">
                         <Link
                           href={`/app/purchases/orders/${o.id}`}
-                          className="text-neutral-950 hover:underline"
+                          className="text-[var(--q-ink)] hover:underline"
                         >
                           {o.orderNumber}
                         </Link>
@@ -324,7 +324,7 @@ export function PurchaseOrdersClient({
                       <TableCell>{o.orderDate}</TableCell>
                       <TableCell>{o.expectedDeliveryDate ?? "—"}</TableCell>
                       <TableCell>{vendorMap.get(o.vendorId)?.name ?? "Vendor"}</TableCell>
-                      <TableCell className="text-xs text-neutral-600">
+                      <TableCell className="text-xs text-[var(--q-ink-muted)]">
                         {o.supplyType.replaceAll("_", " ")}
                       </TableCell>
                       <TableCell className="text-right font-mono">

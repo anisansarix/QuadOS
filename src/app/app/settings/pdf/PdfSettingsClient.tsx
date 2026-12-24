@@ -150,7 +150,7 @@ export function PdfSettingsClient({
                   value={/^#[0-9A-Fa-f]{6}$/.test(accentColor) ? accentColor : "#0F172A"}
                   disabled={!canUpdate}
                   onChange={(e) => setAccentColor(e.target.value.toUpperCase())}
-                  className="h-9 w-12 cursor-pointer rounded border border-neutral-300 bg-white p-0.5"
+                  className="h-9 w-12 cursor-pointer rounded border border-[var(--q-border)] bg-white p-0.5"
                 />
                 <Input
                   id="pdf-accent-color"
@@ -212,7 +212,7 @@ export function PdfSettingsClient({
                 <img
                   src={logoDataUrl}
                   alt="Company logo preview"
-                  className="mt-2 h-14 w-auto rounded border border-neutral-200 bg-white object-contain p-1"
+                  className="mt-2 h-14 w-auto rounded border border-[var(--q-border)] bg-white object-contain p-1"
                 />
               ) : null}
             </div>
@@ -260,7 +260,7 @@ export function PdfSettingsClient({
               <label
                 key={item.id}
                 htmlFor={item.id}
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm"
+                className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--q-border)] px-3 py-2 text-sm"
               >
                 <input
                   id={item.id}
@@ -393,8 +393,8 @@ export function PdfSettingsClient({
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img src={logoDataUrl} alt="Preview logo" className="h-8 w-auto object-contain" />
                 ) : null}
-                <p className="text-sm font-semibold text-neutral-950">{companyName}</p>
-                {tagline ? <p className="text-[11px] text-neutral-500">{tagline}</p> : null}
+                <p className="text-sm font-semibold text-[var(--q-ink)]">{companyName}</p>
+                {tagline ? <p className="text-[11px] text-[var(--q-ink-subtle)]">{tagline}</p> : null}
               </div>
               <span
                 className="text-xs font-bold tracking-wide uppercase"
@@ -406,9 +406,9 @@ export function PdfSettingsClient({
               </span>
             </div>
           </CardHeader>
-          <CardContent className="space-y-3 text-[11px] text-neutral-600">
-            <div className="rounded border border-neutral-200 p-2">
-              <div className="flex justify-between font-medium text-neutral-800">
+          <CardContent className="space-y-3 text-[11px] text-[var(--q-ink-muted)]">
+            <div className="rounded border border-[var(--q-border)] p-2">
+              <div className="flex justify-between font-medium text-[var(--q-ink)]">
                 <span>Item Description</span>
                 <span>Amount</span>
               </div>
@@ -419,14 +419,14 @@ export function PdfSettingsClient({
             </div>
 
             {showHsnSummary ? (
-              <div className="rounded bg-neutral-50 p-2 text-[10px]">
+              <div className="rounded bg-[var(--q-canvas)] p-2 text-[10px]">
                 HSN/SAC Summary Table: Enabled
               </div>
             ) : null}
 
             {showBankDetails && (bankName || accountNumber || ifscCode) ? (
-              <div className="space-y-0.5 rounded border border-neutral-200 p-2">
-                <p className="font-medium text-neutral-800">Bank Details</p>
+              <div className="space-y-0.5 rounded border border-[var(--q-border)] p-2">
+                <p className="font-medium text-[var(--q-ink)]">Bank Details</p>
                 {bankName ? <p>{bankName}</p> : null}
                 {accountNumber ? <p>A/C: {accountNumber}</p> : null}
                 {ifscCode ? <p>IFSC: {ifscCode}</p> : null}
@@ -434,19 +434,19 @@ export function PdfSettingsClient({
             ) : null}
 
             {showUpiQr ? (
-              <div className="rounded border border-dashed border-neutral-300 p-2 text-center text-[10px]">
+              <div className="rounded border border-dashed border-[var(--q-border)] p-2 text-center text-[10px]">
                 UPI QR: {upiId ? upiId : "Configure UPI ID to render QR"}
               </div>
             ) : null}
 
             {showSignatureBlock ? (
-              <div className="pt-4 text-right text-[10px] font-medium text-neutral-700">
+              <div className="pt-4 text-right text-[10px] font-medium text-[var(--q-ink-muted)]">
                 {authorizedSignatoryLabel || "Authorized Signatory"}
               </div>
             ) : null}
 
             {footerNote ? (
-              <p className="border-t border-neutral-200 pt-2 text-center text-[10px] text-neutral-400">
+              <p className="border-t border-[var(--q-border)] pt-2 text-center text-[10px] text-[var(--q-ink-subtle)]">
                 {footerNote}
               </p>
             ) : null}

@@ -315,7 +315,7 @@ export function OpeningBalancesClient({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-md border border-neutral-200">
+                <div className="overflow-x-auto rounded-md border border-[var(--q-border)]">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -429,7 +429,7 @@ export function OpeningBalancesClient({
                                   setGlLines((prev) => prev.filter((_, i) => i !== idx))
                                 }
                               >
-                                <Trash2 className="h-4 w-4 text-neutral-500" aria-hidden="true" />
+                                <Trash2 className="h-4 w-4 text-[var(--q-ink-subtle)]" aria-hidden="true" />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -464,7 +464,7 @@ export function OpeningBalancesClient({
 
                   <label
                     htmlFor="ob-auto-balance"
-                    className="flex cursor-pointer items-center gap-2 text-sm text-neutral-700"
+                    className="flex cursor-pointer items-center gap-2 text-sm text-[var(--q-ink-muted)]"
                   >
                     <input
                       id="ob-auto-balance"
@@ -476,7 +476,7 @@ export function OpeningBalancesClient({
                   </label>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-neutral-200 bg-neutral-50 p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[var(--q-border)] bg-[var(--q-canvas)] p-4 text-sm">
                   <div className="flex flex-wrap gap-6">
                     <span>
                       Total Debit:{" "}
@@ -574,7 +574,7 @@ export function OpeningBalancesClient({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-md border border-neutral-200">
+                <div className="overflow-x-auto rounded-md border border-[var(--q-border)]">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -667,7 +667,7 @@ export function OpeningBalancesClient({
                                   setStockLines((prev) => prev.filter((_, i) => i !== idx))
                                 }
                               >
-                                <Trash2 className="h-4 w-4 text-neutral-500" aria-hidden="true" />
+                                <Trash2 className="h-4 w-4 text-[var(--q-ink-subtle)]" aria-hidden="true" />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -677,10 +677,10 @@ export function OpeningBalancesClient({
                   </Table>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-neutral-200 bg-neutral-50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[var(--q-border)] bg-[var(--q-canvas)] p-4">
                   <p className="text-sm">
                     Total Opening Stock Value:{" "}
-                    <span className="font-mono font-semibold text-neutral-950">
+                    <span className="font-mono font-semibold text-[var(--q-ink)]">
                       ₹{formatInrNumber(stockTotal.toFixed(4))}
                     </span>
                   </p>
@@ -703,7 +703,7 @@ export function OpeningBalancesClient({
         </CardHeader>
         <CardContent>
           {vouchers.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No opening balance vouchers posted yet.
             </p>
           ) : (
@@ -725,7 +725,7 @@ export function OpeningBalancesClient({
                       <Badge variant="outline">{v.entryNumber}</Badge>
                     </TableCell>
                     <TableCell>{v.entryDate}</TableCell>
-                    <TableCell className="text-sm text-neutral-600">{v.narration ?? "—"}</TableCell>
+                    <TableCell className="text-sm text-[var(--q-ink-muted)]">{v.narration ?? "—"}</TableCell>
                     <TableCell className="text-right font-mono">{v.lineCount}</TableCell>
                     <TableCell className="text-right font-mono">
                       ₹{formatInrNumber(v.totalDebit)}

@@ -1,8 +1,40 @@
 @import "tailwindcss";
 
+:root {
+  /* Customizable QuadOS Theme Engine variables (default: Civic Ledger) */
+  --q-canvas: #f6f3ec;
+  --q-surface: #fcfbf8;
+  --q-surface-muted: #efeae0;
+  --q-border: #d6cebe;
+  --q-border-subtle: #e3dcd0;
+  --q-ink: #182026;
+  --q-ink-muted: #4a555c;
+  --q-ink-subtle: #5f6a72;
+  --q-rail: #182026;
+  --q-rail-edge: #0f1519;
+  --q-rail-ink: #fcfbf8;
+  --q-rail-muted: #cbd2d7;
+  --q-rail-subtle: #8e9aa3;
+  --q-rail-hover: rgba(255, 255, 255, 0.08);
+  --q-rail-box-bg: rgba(255, 255, 255, 0.04);
+  --q-rail-box-border: rgba(255, 255, 255, 0.12);
+  --q-rail-input-bg: #0f1519;
+  --q-rail-ring: #fcfbf8;
+  --q-rail-danger: #f5b7b1;
+  --q-accent: #b44c2a;
+  --q-accent-hover: #9a3e20;
+  --q-accent-ink: #fcfbf8;
+  --q-success: #15534c;
+  --q-radius: 6px;
+  --q-radius-card: 8px;
+  --q-cell-py: 10px;
+  --q-font-display: var(--font-inter-tight), var(--font-source-sans), ui-sans-serif, sans-serif;
+  --q-font-body: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
 @theme inline {
-  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-inter-tight), var(--font-source-sans), ui-sans-serif, sans-serif;
+  --font-sans: var(--q-font-body);
+  --font-display: var(--q-font-display);
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 
   /* Civic Ledger palette */
@@ -46,34 +78,34 @@
   --color-crimson-100: #fae6e6;
   --color-crimson-200: #e8bcbc;
 
-  /* Semantic tokens */
-  --color-canvas: var(--color-sandstone-100);
-  --color-surface: var(--color-sandstone-50);
-  --color-surface-muted: var(--color-sandstone-200);
-  --color-border-hairline: var(--color-sandstone-400);
-  --color-border-subtle: var(--color-sandstone-300);
-  --color-ink: var(--color-slate-900);
-  --color-ink-muted: var(--color-slate-600);
-  --color-ink-subtle: var(--color-slate-500);
-  --color-rail: var(--color-slate-900);
-  --color-accent: var(--color-terracotta-500);
-  --color-accent-hover: var(--color-terracotta-600);
+  /* Live theme semantic tokens */
+  --color-canvas: var(--q-canvas);
+  --color-surface: var(--q-surface);
+  --color-surface-muted: var(--q-surface-muted);
+  --color-border-hairline: var(--q-border);
+  --color-border-subtle: var(--q-border-subtle);
+  --color-ink: var(--q-ink);
+  --color-ink-muted: var(--q-ink-muted);
+  --color-ink-subtle: var(--q-ink-subtle);
+  --color-rail: var(--q-rail);
+  --color-accent: var(--q-accent);
+  --color-accent-hover: var(--q-accent-hover);
   --color-verified: var(--color-teal-700);
 }
 
 @layer base {
   html {
-    background-color: #f6f3ec;
-    color: #182026;
+    background-color: var(--q-canvas);
+    color: var(--q-ink);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    background-color: #f6f3ec;
-    color: #182026;
-    font-family: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+    background-color: var(--q-canvas);
+    color: var(--q-ink);
+    font-family: var(--q-font-body);
     font-variant-numeric: tabular-nums;
   }
 
@@ -81,21 +113,21 @@
   h2,
   h3,
   h4 {
-    font-family: var(--font-inter-tight), var(--font-source-sans), ui-sans-serif, sans-serif;
+    font-family: var(--q-font-display);
   }
 
   ::selection {
-    background-color: #f5e3dc;
-    color: #182026;
+    background-color: color-mix(in srgb, var(--q-accent) 18%, var(--q-surface));
+    color: var(--q-ink);
   }
 
   :focus-visible {
-    outline-color: #b44c2a;
+    outline-color: var(--q-accent);
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #c2b8a5 transparent;
+    scrollbar-color: var(--q-border) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -108,12 +140,12 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: #c2b8a5;
+    background-color: var(--q-border);
     border-radius: 9999px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: #8c8270;
+    background-color: var(--q-ink-subtle);
   }
 }
 
@@ -122,5 +154,5 @@
 }
 
 .ledger-rule {
-  border-color: #d6cebe;
+  border-color: var(--q-border);
 }

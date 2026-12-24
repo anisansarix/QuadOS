@@ -154,7 +154,7 @@ export function TrialBalanceClient({
         </CardHeader>
         <CardContent>
           {report.rows.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No posted journal entries found for this period.
             </p>
           ) : (
@@ -179,7 +179,7 @@ export function TrialBalanceClient({
                     <TableRow key={row.glAccountId}>
                       <TableCell className="font-mono text-xs">{row.code}</TableCell>
                       <TableCell className="font-medium">{row.name}</TableCell>
-                      <TableCell className="text-xs text-neutral-500">{row.accountType}</TableCell>
+                      <TableCell className="text-xs text-[var(--q-ink-subtle)]">{row.accountType}</TableCell>
                       <TableCell className="text-right font-mono">
                         {formatInrNumber(row.openingDebit)}
                       </TableCell>
@@ -210,7 +210,7 @@ export function TrialBalanceClient({
                       </TableCell>
                     </TableRow>
                   ))}
-                  <TableRow className="bg-neutral-50 font-semibold">
+                  <TableRow className="bg-[var(--q-canvas)] font-semibold">
                     <TableCell colSpan={3}>Grand Totals</TableCell>
                     <TableCell className="text-right font-mono">
                       ₹{formatInrNumber(report.totalOpeningDebit)}
@@ -279,7 +279,7 @@ export function TrialBalanceClient({
                       <TableCell className="font-mono text-xs">{entry.entryNumber}</TableCell>
                       <TableCell className="text-xs">{entry.sourceDocType}</TableCell>
                       <TableCell>{entry.partyName ?? "—"}</TableCell>
-                      <TableCell className="text-sm text-neutral-600">
+                      <TableCell className="text-sm text-[var(--q-ink-muted)]">
                         {entry.description}
                       </TableCell>
                       <TableCell className="text-right font-mono">

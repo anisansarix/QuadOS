@@ -40,7 +40,7 @@ export default function SignInPage() {
 
   return (
     <Card>
-      <CardHeader className="border-b border-[#E3DCD0] pb-4">
+      <CardHeader className="border-b border-[var(--q-border-subtle)] pb-4">
         <CardTitle className="text-xl">Sign in to QuadOS</CardTitle>
         <CardDescription>Access your organization&apos;s ERP workspace.</CardDescription>
       </CardHeader>
@@ -73,9 +73,9 @@ export default function SignInPage() {
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? "Signing in..." : "Sign In"}
           </Button>
-          <p className="text-center text-sm text-[#4A555C]">
+          <p className="text-center text-sm text-[var(--q-ink-muted)]">
             New to QuadOS?{" "}
-            <Link href="/sign-up" className="font-semibold text-[#B44C2A] hover:underline">
+            <Link href="/sign-up" className="font-semibold text-[var(--q-accent)] hover:underline">
               Create an account
             </Link>
           </p>

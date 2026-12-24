@@ -264,7 +264,7 @@ export function SalesOrdersClient({
         </CardHeader>
         <CardContent>
           {orders.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No sales orders yet. Create an order or convert an accepted quotation.
             </p>
           ) : (
@@ -286,7 +286,7 @@ export function SalesOrdersClient({
                       <TableCell className="font-medium">
                         <Link
                           href={`/app/sales/orders/${o.id}`}
-                          className="text-neutral-950 hover:underline"
+                          className="text-[var(--q-ink)] hover:underline"
                         >
                           {o.orderNumber}
                         </Link>

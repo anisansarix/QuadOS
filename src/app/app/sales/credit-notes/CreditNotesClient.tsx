@@ -51,7 +51,7 @@ export function CreditNotesClient({
       </CardHeader>
       <CardContent>
         {creditNotes.length === 0 ? (
-          <p className="py-6 text-center text-sm text-neutral-500">No credit notes issued yet.</p>
+          <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">No credit notes issued yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -72,14 +72,14 @@ export function CreditNotesClient({
                     <TableCell className="font-medium">
                       <Link
                         href={`/app/sales/credit-notes/${cn.id}`}
-                        className="text-neutral-950 hover:underline"
+                        className="text-[var(--q-ink)] hover:underline"
                       >
                         {cn.creditNoteNumber ?? "DRAFT"}
                       </Link>
                     </TableCell>
                     <TableCell>{cn.creditNoteDate}</TableCell>
                     <TableCell>{partyMap.get(cn.customerId) ?? "Customer"}</TableCell>
-                    <TableCell className="max-w-xs truncate text-sm text-neutral-600">
+                    <TableCell className="max-w-xs truncate text-sm text-[var(--q-ink-muted)]">
                       {cn.reason}
                     </TableCell>
                     <TableCell>

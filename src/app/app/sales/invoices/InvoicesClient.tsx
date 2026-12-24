@@ -147,7 +147,7 @@ export function InvoicesClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Label htmlFor="inv-status-filter" className="text-xs text-neutral-500">
+          <Label htmlFor="inv-status-filter" className="text-xs text-[var(--q-ink-subtle)]">
             Status
           </Label>
           <Select
@@ -317,7 +317,7 @@ export function InvoicesClient({
         </CardHeader>
         <CardContent>
           {filteredInvoices.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No sales invoices match the current filter.
             </p>
           ) : (
@@ -342,7 +342,7 @@ export function InvoicesClient({
                       <TableCell className="font-medium">
                         <Link
                           href={`/app/sales/invoices/${inv.id}`}
-                          className="text-neutral-950 hover:underline"
+                          className="text-[var(--q-ink)] hover:underline"
                         >
                           {inv.invoiceNumber ?? "DRAFT"}
                         </Link>

@@ -370,13 +370,13 @@ export function PurchaseBillDetailClient({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
               {bill.billNumber ?? "Draft Purchase Bill"}
             </h1>
             <PurchaseStatusBadge status={bill.status} />
             {isPosted ? <PurchaseStatusBadge status={bill.paymentStatus} /> : null}
           </div>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-[var(--q-ink-muted)]">
             <Link href="/app/purchases/bills" className="hover:underline">
               Purchase Bills
             </Link>{" "}
@@ -547,7 +547,7 @@ export function PurchaseBillDetailClient({
               {hasBillTimeTds ? (
                 <label
                   htmlFor="pay-override-tds"
-                  className="flex cursor-pointer items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm sm:col-span-2 lg:col-span-3"
+                  className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--q-border)] px-3 py-2 text-sm sm:col-span-2 lg:col-span-3"
                 >
                   <input
                     id="pay-override-tds"
@@ -567,9 +567,9 @@ export function PurchaseBillDetailClient({
                 />
               </div>
               <div className="flex items-center justify-between sm:col-span-2 lg:col-span-3">
-                <p className="text-sm text-neutral-600">
+                <p className="text-sm text-[var(--q-ink-muted)]">
                   Gross Settlement:{" "}
-                  <span className="font-mono font-semibold text-neutral-950">
+                  <span className="font-mono font-semibold text-[var(--q-ink)]">
                     ₹
                     {formatInrNumber(
                       toDecimal(netPaid || "0")
@@ -623,7 +623,7 @@ export function PurchaseBillDetailClient({
 
               <label
                 htmlFor="dn-return-stock"
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm"
+                className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--q-border)] px-3 py-2 text-sm"
               >
                 <input
                   id="dn-return-stock"
@@ -841,7 +841,7 @@ export function PurchaseBillDetailClient({
                     <TableRow key={l.id}>
                       <TableCell>{l.lineNumber}</TableCell>
                       <TableCell className="font-medium">{l.description}</TableCell>
-                      <TableCell className="text-xs text-neutral-600">
+                      <TableCell className="text-xs text-[var(--q-ink-muted)]">
                         {l.itemType} • {l.hsnSacCode}
                       </TableCell>
                       <TableCell className="text-right font-mono">
@@ -865,50 +865,50 @@ export function PurchaseBillDetailClient({
               </TableBody>
             </Table>
 
-            <div className="mt-4 grid gap-4 border-t border-neutral-200 pt-4 md:grid-cols-2">
-              <div className="space-y-1 text-xs text-neutral-600">
-                <p className="font-medium text-neutral-800">Amount in Words</p>
+            <div className="mt-4 grid gap-4 border-t border-[var(--q-border)] pt-4 md:grid-cols-2">
+              <div className="space-y-1 text-xs text-[var(--q-ink-muted)]">
+                <p className="font-medium text-[var(--q-ink)]">Amount in Words</p>
                 <p>{formatInrAmountInWords(bill.grandTotal)}</p>
               </div>
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-neutral-600">Taxable Value</span>
+                  <span className="text-[var(--q-ink-muted)]">Taxable Value</span>
                   <span className="font-mono">₹{formatInrNumber(bill.totalTaxable)}</span>
                 </div>
                 {bill.supplyType === "INTRA_STATE" ? (
                   <>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">Input CGST</span>
+                      <span className="text-[var(--q-ink-muted)]">Input CGST</span>
                       <span className="font-mono">₹{formatInrNumber(bill.totalCgst)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">Input SGST</span>
+                      <span className="text-[var(--q-ink-muted)]">Input SGST</span>
                       <span className="font-mono">₹{formatInrNumber(bill.totalSgst)}</span>
                     </div>
                   </>
                 ) : (
                   <div className="flex justify-between">
-                    <span className="text-neutral-600">Input IGST</span>
+                    <span className="text-[var(--q-ink-muted)]">Input IGST</span>
                     <span className="font-mono">₹{formatInrNumber(bill.totalIgst)}</span>
                   </div>
                 )}
                 {!toDecimal(bill.roundOff).isZero() ? (
                   <div className="flex justify-between">
-                    <span className="text-neutral-600">Round-Off</span>
+                    <span className="text-[var(--q-ink-muted)]">Round-Off</span>
                     <span className="font-mono">₹{formatInrNumber(bill.roundOff)}</span>
                   </div>
                 ) : null}
-                <div className="flex justify-between border-t border-neutral-300 pt-2 font-semibold text-neutral-950">
+                <div className="flex justify-between border-t border-[var(--q-border)] pt-2 font-semibold text-[var(--q-ink)]">
                   <span>Grand Total</span>
                   <span className="font-mono">₹{formatInrNumber(bill.grandTotal)}</span>
                 </div>
                 {hasBillTimeTds ? (
-                  <div className="flex justify-between text-neutral-700">
+                  <div className="flex justify-between text-[var(--q-ink-muted)]">
                     <span>Less: Bill-Time TDS {bill.tdsSection ? `(${bill.tdsSection})` : ""}</span>
                     <span className="font-mono">-₹{formatInrNumber(bill.tdsAmount)}</span>
                   </div>
                 ) : null}
-                <div className="flex justify-between font-semibold text-neutral-950">
+                <div className="flex justify-between font-semibold text-[var(--q-ink)]">
                   <span>Net Payable</span>
                   <span className="font-mono">₹{formatInrNumber(bill.netPayable)}</span>
                 </div>

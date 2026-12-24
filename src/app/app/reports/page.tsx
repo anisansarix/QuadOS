@@ -23,8 +23,8 @@ export default async function ReportsHubPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Reports Hub</h1>
-          <p className="text-sm text-neutral-600">
+          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">Reports Hub</h1>
+          <p className="text-sm text-[var(--q-ink-muted)]">
             Real-time financial, party aging, Indian GST/TDS, and inventory valuation reports.
           </p>
         </div>
@@ -65,7 +65,7 @@ export default async function ReportsHubPage() {
           },
         ].map((item) => (
           <Link key={item.href} href={item.href} className="block">
-            <Card className="h-full transition-colors hover:border-neutral-400">
+            <Card className="h-full transition-colors hover:border-[var(--q-border)]">
               <CardHeader>
                 <CardTitle className="text-base">{item.title}</CardTitle>
                 <CardDescription className="text-sm">{item.desc}</CardDescription>

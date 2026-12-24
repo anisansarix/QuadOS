@@ -79,8 +79,8 @@ export function MembersClient({
               {members.map((member) => (
                 <TableRow key={member.membershipId}>
                   <TableCell>
-                    <p className="font-medium text-neutral-950">{member.userName}</p>
-                    <p className="text-xs text-neutral-500">{member.userEmail}</p>
+                    <p className="font-medium text-[var(--q-ink)]">{member.userName}</p>
+                    <p className="text-xs text-[var(--q-ink-subtle)]">{member.userEmail}</p>
                   </TableCell>
                   <TableCell>
                     {canManage ? (

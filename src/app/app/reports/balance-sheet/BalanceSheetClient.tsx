@@ -146,7 +146,7 @@ export function BalanceSheetClient({
                     </TableCell>
                   </TableRow>
                 ))}
-                <TableRow className="bg-neutral-50 font-semibold">
+                <TableRow className="bg-[var(--q-canvas)] font-semibold">
                   <TableCell colSpan={2}>Total Assets</TableCell>
                   <TableCell className="text-right font-mono">
                     ₹{formatInrNumber(report.totalAssets)}
@@ -174,7 +174,7 @@ export function BalanceSheetClient({
                 <TableBody>
                   {report.liabilities.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={3} className="text-center text-sm text-neutral-500">
+                      <TableCell colSpan={3} className="text-center text-sm text-[var(--q-ink-subtle)]">
                         No liabilities.
                       </TableCell>
                     </TableRow>
@@ -189,7 +189,7 @@ export function BalanceSheetClient({
                       </TableRow>
                     ))
                   )}
-                  <TableRow className="bg-neutral-50 font-semibold">
+                  <TableRow className="bg-[var(--q-canvas)] font-semibold">
                     <TableCell colSpan={2}>Total Liabilities</TableCell>
                     <TableCell className="text-right font-mono">
                       ₹{formatInrNumber(report.totalLiabilities)}
@@ -233,13 +233,13 @@ export function BalanceSheetClient({
                       ₹{formatInrNumber(report.currentFyNetProfit)}
                     </TableCell>
                   </TableRow>
-                  <TableRow className="bg-neutral-50 font-semibold">
+                  <TableRow className="bg-[var(--q-canvas)] font-semibold">
                     <TableCell colSpan={2}>Total Equity</TableCell>
                     <TableCell className="text-right font-mono">
                       ₹{formatInrNumber(report.totalEquity)}
                     </TableCell>
                   </TableRow>
-                  <TableRow className="bg-neutral-100 font-semibold">
+                  <TableRow className="bg-[var(--q-surface-muted)] font-semibold">
                     <TableCell colSpan={2}>Total Liabilities &amp; Equity</TableCell>
                     <TableCell className="text-right font-mono">
                       ₹{formatInrNumber(report.totalLiabilitiesAndEquity)}

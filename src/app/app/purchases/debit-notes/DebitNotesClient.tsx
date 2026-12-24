@@ -54,7 +54,7 @@ export function DebitNotesClient({
       </CardHeader>
       <CardContent>
         {debitNotes.length === 0 ? (
-          <p className="py-6 text-center text-sm text-neutral-500">No debit notes issued yet.</p>
+          <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">No debit notes issued yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -76,7 +76,7 @@ export function DebitNotesClient({
                     <TableCell className="font-medium">
                       <Link
                         href={`/app/purchases/debit-notes/${dn.id}`}
-                        className="text-neutral-950 hover:underline"
+                        className="text-[var(--q-ink)] hover:underline"
                       >
                         {dn.debitNoteNumber ?? "DRAFT"}
                       </Link>
@@ -91,7 +91,7 @@ export function DebitNotesClient({
                       </Link>
                     </TableCell>
                     <TableCell>{partyMap.get(dn.vendorId) ?? "Vendor"}</TableCell>
-                    <TableCell className="max-w-xs truncate text-sm text-neutral-600">
+                    <TableCell className="max-w-xs truncate text-sm text-[var(--q-ink-muted)]">
                       {dn.reason}
                     </TableCell>
                     <TableCell>

@@ -155,7 +155,7 @@ export function BranchesClient({
                   <TableCell>
                     <div className="flex items-center gap-2 font-medium">
                       <span>{branch.name}</span>
-                      <span className="text-xs text-neutral-500">({branch.code})</span>
+                      <span className="text-xs text-[var(--q-ink-subtle)]">({branch.code})</span>
                       {branch.isDefault ? <Badge variant="success">Default</Badge> : null}
                     </div>
                   </TableCell>
@@ -278,12 +278,12 @@ export function BranchesClient({
                 />
               </div>
               <div className="flex items-center justify-between gap-4 sm:col-span-2">
-                <label className="flex items-center gap-2 text-sm text-neutral-800">
+                <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
                   <input
                     type="checkbox"
                     checked={isDefault}
                     onChange={(e) => setIsDefault(e.target.checked)}
-                    className="h-4 w-4 rounded border-neutral-300"
+                    className="h-4 w-4 rounded border-[var(--q-border)]"
                   />
                   Set as default branch
                 </label>

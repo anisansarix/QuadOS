@@ -41,7 +41,7 @@ export default function SignUpPage() {
 
   return (
     <Card>
-      <CardHeader className="border-b border-[#E3DCD0] pb-4">
+      <CardHeader className="border-b border-[var(--q-border-subtle)] pb-4">
         <CardTitle className="text-xl">Create your account</CardTitle>
         <CardDescription>Start setting up your Indian B2B workspace in minutes.</CardDescription>
       </CardHeader>
@@ -87,9 +87,9 @@ export default function SignUpPage() {
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? "Creating account..." : "Create Account"}
           </Button>
-          <p className="text-center text-sm text-[#4A555C]">
+          <p className="text-center text-sm text-[var(--q-ink-muted)]">
             Already have an account?{" "}
-            <Link href="/sign-in" className="font-semibold text-[#B44C2A] hover:underline">
+            <Link href="/sign-in" className="font-semibold text-[var(--q-accent)] hover:underline">
               Sign in
             </Link>
           </p>

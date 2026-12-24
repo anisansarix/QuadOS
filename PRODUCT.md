@@ -55,7 +55,7 @@ A **single modular monolith codebase** that runs identically as a **cloud-hosted
 
 - **Product name:** QuadOS (India-First Modular ERP).
 - **Existing copy & terminology:** Uses Indian statutory and accounting terms consistently (`GSTIN`, `PAN`, `HSN`/`SAC`, `CGST`/`SGST`/`IGST`/`Cess`, `Place of Supply`, `Financial Year (FY)`, `TDS`, `IRN`, `E-Way Bill`, `GSTR-1`/`GSTR-3B`, `Opening Balance`, `Credit Note`, `Debit Note`, `Trial Balance`, `P&L`, `Balance Sheet`).
-- **No external logo files or formal brand book committed yet** (`public/` has no brand assets at this time).
+- **Official wordmark & mark:** Reference image archived at `public/brand/quados-wordmark-reference.jpg` (`Quad` geometric lettering + continuous infinity-`OS` ribbon loop). Vector implementations live in `src/components/brand/QuadOSLogo.tsx`, `src/components/brand/QuadOSMark.tsx`, and `src/app/icon.svg`.
 
 ## Evidence on Hand
 

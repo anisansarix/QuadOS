@@ -293,7 +293,7 @@ export function DocumentCompliancePanel({
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-neutral-700" aria-hidden="true" />
+            <ShieldCheck className="h-5 w-5 text-[var(--q-ink-muted)]" aria-hidden="true" />
             <CardTitle>E-Invoice &amp; E-Way Bill Compliance</CardTitle>
           </div>
           <Badge variant={status.gspProvider.isLiveConfigured ? "success" : "outline"}>
@@ -310,10 +310,10 @@ export function DocumentCompliancePanel({
         {success ? <Alert variant="success">{success}</Alert> : null}
 
         {/* E-Invoice Section */}
-        <section className="space-y-4 rounded-lg border border-neutral-200 p-4">
+        <section className="space-y-4 rounded-lg border border-[var(--q-border)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-neutral-900">
+              <h3 className="text-sm font-semibold text-[var(--q-ink)]">
                 GST E-Invoice (NIC Schema v1.1)
               </h3>
               <Badge
@@ -352,11 +352,11 @@ export function DocumentCompliancePanel({
           ) : null}
 
           {einvoiceStatus === "GENERATED" && status.einvoice ? (
-            <div className="space-y-3 rounded-md bg-neutral-50 p-3 text-xs">
-              <p className="font-mono break-all text-neutral-900">
+            <div className="space-y-3 rounded-md bg-[var(--q-canvas)] p-3 text-xs">
+              <p className="font-mono break-all text-[var(--q-ink)]">
                 <span className="font-semibold">IRN:</span> {status.einvoice.irn}
               </p>
-              <p className="text-neutral-700">
+              <p className="text-[var(--q-ink-muted)]">
                 <span className="font-semibold">Ack No.:</span> {status.einvoice.ackNumber} •{" "}
                 <span className="font-semibold">Ack Date:</span>{" "}
                 {status.einvoice.ackDate
@@ -366,7 +366,7 @@ export function DocumentCompliancePanel({
                   : "—"}
               </p>
               {canPost ? (
-                <div className="flex flex-wrap items-end gap-2 border-t border-neutral-200 pt-3">
+                <div className="flex flex-wrap items-end gap-2 border-t border-[var(--q-border)] pt-3">
                   <div className="space-y-1">
                     <Label htmlFor="irn-cancel-reason" className="text-xs">
                       Cancel Reason
@@ -455,18 +455,18 @@ export function DocumentCompliancePanel({
               </div>
             </form>
           ) : (
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-[var(--q-ink-subtle)]">
               You need `sales:post` permission to record or cancel IRP acknowledgements.
             </p>
           )}
         </section>
 
         {/* E-Way Bill Section */}
-        <section className="space-y-4 rounded-lg border border-neutral-200 p-4">
+        <section className="space-y-4 rounded-lg border border-[var(--q-border)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Truck className="h-4 w-4 text-neutral-700" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-neutral-900">E-Way Bill</h3>
+              <Truck className="h-4 w-4 text-[var(--q-ink-muted)]" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-[var(--q-ink)]">E-Way Bill</h3>
               <Badge
                 variant={
                   ewbStatus === "GENERATED"
@@ -500,8 +500,8 @@ export function DocumentCompliancePanel({
           </Alert>
 
           {ewbStatus === "GENERATED" && status.ewayBill?.ewayBillNumber ? (
-            <div className="space-y-3 rounded-md bg-neutral-50 p-3 text-xs">
-              <p className="font-mono text-neutral-900">
+            <div className="space-y-3 rounded-md bg-[var(--q-canvas)] p-3 text-xs">
+              <p className="font-mono text-[var(--q-ink)]">
                 <span className="font-semibold">E-Way Bill #:</span>{" "}
                 {status.ewayBill.ewayBillNumber}
                 {status.ewayBill.vehicleNumber
@@ -510,7 +510,7 @@ export function DocumentCompliancePanel({
                 {` • Mode: ${status.ewayBill.transportMode} • Distance: ${status.ewayBill.distanceKm} km`}
               </p>
               {canPost ? (
-                <div className="flex flex-wrap items-end gap-2 border-t border-neutral-200 pt-3">
+                <div className="flex flex-wrap items-end gap-2 border-t border-[var(--q-border)] pt-3">
                   <div className="space-y-1">
                     <Label htmlFor="ewb-cancel-reason" className="text-xs">
                       Cancel Reason

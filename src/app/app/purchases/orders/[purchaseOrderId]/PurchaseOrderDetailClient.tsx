@@ -128,12 +128,12 @@ export function PurchaseOrderDetailClient({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
               {order.orderNumber}
             </h1>
             <PurchaseStatusBadge status={order.status} />
           </div>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-[var(--q-ink-muted)]">
             <Link href="/app/purchases/orders" className="hover:underline">
               Purchase Orders
             </Link>{" "}
@@ -245,7 +245,7 @@ export function PurchaseOrderDetailClient({
                   <TableRow key={l.id}>
                     <TableCell>{l.lineNumber}</TableCell>
                     <TableCell className="font-medium">{l.description}</TableCell>
-                    <TableCell className="text-xs text-neutral-600">
+                    <TableCell className="text-xs text-[var(--q-ink-muted)]">
                       {l.itemType} • {l.hsnSacCode}
                     </TableCell>
                     <TableCell className="text-right font-mono">
@@ -269,42 +269,42 @@ export function PurchaseOrderDetailClient({
             </TableBody>
           </Table>
 
-          <div className="mt-4 grid gap-4 border-t border-neutral-200 pt-4 md:grid-cols-2">
-            <div className="space-y-2 text-xs text-neutral-600">
-              <p className="font-medium text-neutral-800">Amount in Words</p>
+          <div className="mt-4 grid gap-4 border-t border-[var(--q-border)] pt-4 md:grid-cols-2">
+            <div className="space-y-2 text-xs text-[var(--q-ink-muted)]">
+              <p className="font-medium text-[var(--q-ink)]">Amount in Words</p>
               <p>{formatInrAmountInWords(order.grandTotal)}</p>
               {order.notes ? <p>Notes: {order.notes}</p> : null}
               {order.terms ? <p>Terms: {order.terms}</p> : null}
             </div>
             <div className="space-y-1 text-sm">
               <div className="flex justify-between">
-                <span className="text-neutral-600">Taxable Value</span>
+                <span className="text-[var(--q-ink-muted)]">Taxable Value</span>
                 <span className="font-mono">₹{formatInrNumber(order.totalTaxable)}</span>
               </div>
               {order.supplyType === "INTRA_STATE" ? (
                 <>
                   <div className="flex justify-between">
-                    <span className="text-neutral-600">Input CGST</span>
+                    <span className="text-[var(--q-ink-muted)]">Input CGST</span>
                     <span className="font-mono">₹{formatInrNumber(order.totalCgst)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-neutral-600">Input SGST</span>
+                    <span className="text-[var(--q-ink-muted)]">Input SGST</span>
                     <span className="font-mono">₹{formatInrNumber(order.totalSgst)}</span>
                   </div>
                 </>
               ) : (
                 <div className="flex justify-between">
-                  <span className="text-neutral-600">Input IGST</span>
+                  <span className="text-[var(--q-ink-muted)]">Input IGST</span>
                   <span className="font-mono">₹{formatInrNumber(order.totalIgst)}</span>
                 </div>
               )}
               {!toDecimal(order.roundOff).isZero() ? (
                 <div className="flex justify-between">
-                  <span className="text-neutral-600">Round-Off</span>
+                  <span className="text-[var(--q-ink-muted)]">Round-Off</span>
                   <span className="font-mono">₹{formatInrNumber(order.roundOff)}</span>
                 </div>
               ) : null}
-              <div className="flex justify-between border-t border-neutral-300 pt-2 font-semibold text-neutral-950">
+              <div className="flex justify-between border-t border-[var(--q-border)] pt-2 font-semibold text-[var(--q-ink)]">
                 <span>Grand Total</span>
                 <span className="font-mono">₹{formatInrNumber(order.grandTotal)}</span>
               </div>
