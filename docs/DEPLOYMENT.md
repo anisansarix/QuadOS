@@ -56,7 +56,7 @@ See [.env.docker.example](../.env.docker.example) for self-hosted and [.env.exam
 
 ## 5. Encrypted Backups & Restore Drills
 
-- **Create encrypted backup:** `npm run db:backup` (uses `pg_dump --format=custom --no-owner --enable-row-security` so `FORCE ROW LEVEL SECURITY` tables dump cleanly as `quados_migrator` without superuser rights, encrypts with AES-256-GCM when `BACKUP_ENCRYPTION_KEY` is set, and writes a `.sha256` manifest).
+- **Create encrypted backup:** `npm run db:backup` (uses `pg_dump --format=custom --no-owner --enable-row-security` so `FORCE ROW LEVEL SECURITY` tables dump cleanly as `quados_migrator` without superuser rights, encrypts with AES-256-GCM when `BACKUP_ENCRYPTION_KEY` is set, and writes a `.sha256` manifest). Set `PG_BIN_DIR` (e.g. `/usr/lib/postgresql/16/bin`) if multiple PostgreSQL client versions are installed so client matches PostgreSQL 16.
 - **Verify backup / run live restore drill:** `npm run db:restore-drill -- --dir .quados-backups` (verifies SHA-256, decrypts, asserts core tables + `ROW SECURITY` + `POLICY` entries via `pg_restore --list`, and optionally restores into a scratch `_drill`/`_restore` DB).
 
 ## 6. TCO & Verification Note
