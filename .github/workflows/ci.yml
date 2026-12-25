@@ -185,7 +185,7 @@ jobs:
       - name: Build and boot self-hosted Docker stack
         run: |
           docker compose config --quiet
-          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+          QUADOS_DOMAIN=erp.example.test docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
           docker compose up --build -d --wait
 
       - name: Verify health, readiness, headers, non-root user, pg_dump, and least-privilege env
