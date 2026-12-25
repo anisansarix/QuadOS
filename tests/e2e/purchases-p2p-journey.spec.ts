@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { clickSidebarNav } from "./helpers/nav";
+
 test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", () => {
   test("PO -> Purchase Bill (GRN) -> Debit Note (return stock) -> Service Bill w/ TDS -> TDS Double-Deduction Guard -> Payment Made", async ({
     page,
@@ -38,10 +40,8 @@ test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", 
     await page.getByRole("button", { name: "Create Workspace" }).click();
     await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
-
     // 2. Create Gujarat Vendor (194C 2%), tracked GOODS (₹1000), SERVICE (₹10000)
-    await nav.getByRole("link", { name: "Parties" }).click();
+    await clickSidebarNav(page, "Parties");
     await expect(page).toHaveURL(/\/app\/masters\/parties/);
     await page.getByLabel("Party Type", { exact: true }).selectOption("VENDOR");
     await page.getByLabel("Party Code").fill("VEND-P2P");
@@ -52,7 +52,7 @@ test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", 
     await page.getByRole("button", { name: "Add Party" }).click();
     await expect(page.getByText("Party created.")).toBeVisible({ timeout: 10_000 });
 
-    await nav.getByRole("link", { name: "Items & Services" }).click();
+    await clickSidebarNav(page, "Items & Services");
     await expect(page).toHaveURL(/\/app\/masters\/items/);
     await page.getByLabel("Item Type", { exact: true }).selectOption("GOODS");
     await page.getByLabel("SKU").fill("P2P-LAP");
@@ -78,7 +78,7 @@ test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", 
     });
 
     // 3. Purchase Order -> Confirm -> Convert to Purchase Bill
-    await nav.getByRole("link", { name: "Purchase Orders" }).click();
+    await clickSidebarNav(page, "Purchase Orders", "Orders & Notes");
     await expect(page).toHaveURL(/\/app\/purchases\/orders/);
     await page.getByRole("button", { name: "New Purchase Order" }).click();
     await page.getByLabel("Line 1 Catalog Item").selectOption({
@@ -127,7 +127,7 @@ test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", 
     await expect(page.getByText("POSTED", { exact: true })).toBeVisible();
 
     // 6. Second Purchase Bill (SERVICE ₹10,000 + 18% GST = ₹11,800) with Bill-Time TDS 194C ₹200
-    await nav.getByRole("link", { name: "Purchase Bills" }).click();
+    await clickSidebarNav(page, "Purchase Bills");
     await expect(page).toHaveURL(/\/app\/purchases\/bills/);
     await page.getByRole("button", { name: "New Purchase Bill" }).click();
     await page.getByLabel("Vendor Bill Number").fill("SUP-SRV-002");
@@ -161,7 +161,7 @@ test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", 
     await expect(page.getByText("PAID", { exact: true })).toBeVisible();
 
     // Confirm payment appears in Payments Made register
-    await nav.getByRole("link", { name: "Payments Made" }).click();
+    await clickSidebarNav(page, "Payments Made");
     await expect(page).toHaveURL(/\/app\/purchases\/payments/);
     await expect(page.getByText("₹11,600.00").first()).toBeVisible();
 

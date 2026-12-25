@@ -5,7 +5,11 @@ import { cn } from "@/lib/utils";
 const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
   ({ className, ...props }, ref) => (
     <div className="w-full overflow-x-auto">
-      <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
+      <table
+        ref={ref}
+        className={cn("w-full caption-bottom text-sm tabular-nums", className)}
+        {...props}
+      />
     </div>
   ),
 );
@@ -17,7 +21,10 @@ const TableHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <thead
     ref={ref}
-    className={cn("[&_tr]:border-b [&_tr]:border-neutral-200", className)}
+    className={cn(
+      "bg-[var(--q-surface-muted)] [&_tr]:border-b [&_tr]:border-[var(--q-border)]",
+      className,
+    )}
     {...props}
   />
 ));
@@ -36,7 +43,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
     <tr
       ref={ref}
       className={cn(
-        "border-b border-neutral-100 transition-colors hover:bg-neutral-50/70",
+        "border-b border-[var(--q-border-subtle)] transition-colors hover:bg-[var(--q-canvas)]/80",
         className,
       )}
       {...props}
@@ -52,7 +59,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-10 px-3 text-left align-middle text-xs font-medium tracking-wide text-neutral-500 uppercase",
+      "h-10 px-3.5 text-left align-middle text-[11px] font-semibold tracking-wider text-[var(--q-ink-muted)] uppercase",
       className,
     )}
     {...props}
@@ -64,7 +71,11 @@ const TableCell = React.forwardRef<
   HTMLTableCellElement,
   React.TdHTMLAttributes<HTMLTableCellElement>
 >(({ className, ...props }, ref) => (
-  <td ref={ref} className={cn("px-3 py-2.5 align-middle text-neutral-900", className)} {...props} />
+  <td
+    ref={ref}
+    className={cn("px-3.5 py-[var(--q-cell-py)] align-middle text-[var(--q-ink)]", className)}
+    {...props}
+  />
 ));
 TableCell.displayName = "TableCell";
 

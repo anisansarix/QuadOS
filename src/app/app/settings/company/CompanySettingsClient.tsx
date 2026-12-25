@@ -144,23 +144,23 @@ function CompanyEditorCard({ company, canUpdate }: { company: CompanyRow; canUpd
           </div>
 
           <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:gap-6">
-            <label className="flex items-center gap-2 text-sm text-neutral-800">
+            <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
               <input
                 type="checkbox"
                 disabled={!canUpdate}
                 checked={inventory}
                 onChange={(e) => setInventory(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300"
+                className="h-4 w-4 rounded border-[var(--q-border)]"
               />
               Inventory &amp; Warehouses
             </label>
-            <label className="flex items-center gap-2 text-sm text-neutral-800">
+            <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
               <input
                 type="checkbox"
                 disabled={!canUpdate}
                 checked={services}
                 onChange={(e) => setServices(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300"
+                className="h-4 w-4 rounded border-[var(--q-border)]"
               />
               Services &amp; Agencies
             </label>
@@ -173,7 +173,7 @@ function CompanyEditorCard({ company, canUpdate }: { company: CompanyRow; canUpd
               </Button>
             </div>
           ) : (
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-[var(--q-ink-subtle)]">
               Read-only access. Contact an Owner or Admin to modify company settings.
             </p>
           )}

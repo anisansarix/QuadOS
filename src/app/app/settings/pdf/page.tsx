@@ -32,10 +32,10 @@ export default async function PdfSettingsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
             Invoice PDF Template
           </h1>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-[var(--q-ink-muted)]">
             Customize brand color, logo, bank details, UPI QR code, and layout toggles for GST Tax
             Invoice PDFs.
           </p>

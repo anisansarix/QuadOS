@@ -102,7 +102,7 @@ export function WarehousesClient({
         </CardHeader>
         <CardContent>
           {warehouses.length === 0 ? (
-            <p className="text-sm text-neutral-600">No warehouses configured yet.</p>
+            <p className="text-sm text-[var(--q-ink-muted)]">No warehouses configured yet.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -119,7 +119,7 @@ export function WarehousesClient({
                     <TableCell>
                       <div className="flex items-center gap-2 font-medium">
                         <span>{wh.name}</span>
-                        <span className="text-xs text-neutral-500">({wh.code})</span>
+                        <span className="text-xs text-[var(--q-ink-subtle)]">({wh.code})</span>
                         {wh.isDefault ? <Badge variant="success">Default</Badge> : null}
                       </div>
                     </TableCell>

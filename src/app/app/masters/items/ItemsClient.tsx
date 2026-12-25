@@ -208,7 +208,7 @@ export function ItemsClient({
         </CardHeader>
         <CardContent>
           {filtered.length === 0 ? (
-            <p className="text-sm text-neutral-600">No items found.</p>
+            <p className="text-sm text-[var(--q-ink-muted)]">No items found.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -403,22 +403,22 @@ export function ItemsClient({
 
               <div className="flex flex-wrap items-center justify-between gap-4 sm:col-span-3">
                 <div className="flex flex-wrap items-center gap-6">
-                  <label className="flex items-center gap-2 text-sm text-neutral-800">
+                  <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
                     <input
                       type="checkbox"
                       checked={itemType === "GOODS" ? trackInventory : false}
                       disabled={itemType === "SERVICE"}
                       onChange={(e) => setTrackInventory(e.target.checked)}
-                      className="h-4 w-4 rounded border-neutral-300"
+                      className="h-4 w-4 rounded border-[var(--q-border)]"
                     />
                     Track Inventory
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-neutral-800">
+                  <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
                     <input
                       type="checkbox"
                       checked={isActive}
                       onChange={(e) => setIsActive(e.target.checked)}
-                      className="h-4 w-4 rounded border-neutral-300"
+                      className="h-4 w-4 rounded border-[var(--q-border)]"
                     />
                     Active
                   </label>

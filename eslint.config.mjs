@@ -5,7 +5,16 @@ const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
-    ignores: [".next/**", "out/**", "coverage/**", "next-env.d.ts"],
+    ignores: [
+      ".next/**",
+      "out/**",
+      "coverage/**",
+      "next-env.d.ts",
+      ".agents/**",
+      ".github/skills/**",
+      ".impeccable/**",
+      ".codex/**",
+    ],
   },
 ];
 

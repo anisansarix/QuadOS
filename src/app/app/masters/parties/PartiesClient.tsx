@@ -218,7 +218,7 @@ export function PartiesClient({
         </CardHeader>
         <CardContent>
           {filtered.length === 0 ? (
-            <p className="text-sm text-neutral-600">No parties found.</p>
+            <p className="text-sm text-[var(--q-ink-muted)]">No parties found.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -238,9 +238,9 @@ export function PartiesClient({
                   <TableRow key={party.id}>
                     <TableCell className="font-mono text-xs">{party.code}</TableCell>
                     <TableCell>
-                      <p className="font-medium text-neutral-950">{party.name}</p>
+                      <p className="font-medium text-[var(--q-ink)]">{party.name}</p>
                       {party.creditLimit ? (
-                        <p className="text-xs text-neutral-500">
+                        <p className="text-xs text-[var(--q-ink-subtle)]">
                           Limit ₹{formatInrNumber(party.creditLimit)}
                         </p>
                       ) : null}
@@ -254,7 +254,7 @@ export function PartiesClient({
                     <TableCell className="font-mono text-xs">
                       {party.gstin ?? "Unregistered"}
                     </TableCell>
-                    <TableCell className="text-xs text-neutral-600">
+                    <TableCell className="text-xs text-[var(--q-ink-muted)]">
                       {party.paymentTermsDays}d
                       {party.defaultTdsSection
                         ? ` • TDS ${party.defaultTdsSection}${party.defaultTdsRate ? ` (${party.defaultTdsRate}%)` : ""}`
@@ -420,12 +420,12 @@ export function PartiesClient({
                 />
               </div>
               <div className="flex items-center justify-between gap-4 sm:col-span-3">
-                <label className="flex items-center gap-2 text-sm text-neutral-800">
+                <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
                   <input
                     type="checkbox"
                     checked={isActive}
                     onChange={(e) => setIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-neutral-300"
+                    className="h-4 w-4 rounded border-[var(--q-border)]"
                   />
                   Active
                 </label>

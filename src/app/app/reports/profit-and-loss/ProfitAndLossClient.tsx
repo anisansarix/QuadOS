@@ -47,7 +47,7 @@ function SectionTable({
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={3} className="text-center text-sm text-neutral-500">
+                <TableCell colSpan={3} className="text-center text-sm text-[var(--q-ink-subtle)]">
                   No postings in this section.
                 </TableCell>
               </TableRow>
@@ -62,7 +62,7 @@ function SectionTable({
                 </TableRow>
               ))
             )}
-            <TableRow className="bg-neutral-50 font-semibold">
+            <TableRow className="bg-[var(--q-canvas)] font-semibold">
               <TableCell colSpan={2}>{totalLabel}</TableCell>
               <TableCell className="text-right font-mono">₹{formatInrNumber(totalValue)}</TableCell>
             </TableRow>

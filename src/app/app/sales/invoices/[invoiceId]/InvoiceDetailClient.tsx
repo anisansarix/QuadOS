@@ -339,13 +339,13 @@ export function InvoiceDetailClient({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+            <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
               {invoice.invoiceNumber ?? "Draft Tax Invoice"}
             </h1>
             <SalesStatusBadge status={invoice.status} />
             {isPosted ? <SalesStatusBadge status={invoice.paymentStatus} /> : null}
           </div>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-[var(--q-ink-muted)]">
             <Link href="/app/sales/invoices" className="hover:underline">
               Tax Invoices
             </Link>{" "}
@@ -534,9 +534,9 @@ export function InvoiceDetailClient({
                 />
               </div>
               <div className="flex items-center justify-between sm:col-span-2 lg:col-span-3">
-                <p className="text-sm text-neutral-600">
+                <p className="text-sm text-[var(--q-ink-muted)]">
                   Gross Settled:{" "}
-                  <span className="font-mono font-semibold text-neutral-950">
+                  <span className="font-mono font-semibold text-[var(--q-ink)]">
                     ₹
                     {formatInrNumber(
                       toDecimal(netAmount || "0")
@@ -590,7 +590,7 @@ export function InvoiceDetailClient({
 
               <label
                 htmlFor="cn-restock"
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm"
+                className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--q-border)] px-3 py-2 text-sm"
               >
                 <input
                   id="cn-restock"
@@ -752,7 +752,7 @@ export function InvoiceDetailClient({
                     <TableRow key={l.id}>
                       <TableCell>{l.lineNumber}</TableCell>
                       <TableCell className="font-medium">{l.description}</TableCell>
-                      <TableCell className="text-xs text-neutral-600">
+                      <TableCell className="text-xs text-[var(--q-ink-muted)]">
                         {l.itemType} • {l.hsnSacCode}
                       </TableCell>
                       <TableCell className="text-right font-mono">
@@ -776,40 +776,40 @@ export function InvoiceDetailClient({
               </TableBody>
             </Table>
 
-            <div className="mt-4 grid gap-4 border-t border-neutral-200 pt-4 md:grid-cols-2">
-              <div className="space-y-1 text-xs text-neutral-600">
-                <p className="font-medium text-neutral-800">Amount in Words</p>
+            <div className="mt-4 grid gap-4 border-t border-[var(--q-border)] pt-4 md:grid-cols-2">
+              <div className="space-y-1 text-xs text-[var(--q-ink-muted)]">
+                <p className="font-medium text-[var(--q-ink)]">Amount in Words</p>
                 <p>{formatInrAmountInWords(invoice.grandTotal)}</p>
               </div>
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-neutral-600">Taxable Value</span>
+                  <span className="text-[var(--q-ink-muted)]">Taxable Value</span>
                   <span className="font-mono">₹{formatInrNumber(invoice.totalTaxable)}</span>
                 </div>
                 {invoice.supplyType === "INTRA_STATE" ? (
                   <>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">CGST</span>
+                      <span className="text-[var(--q-ink-muted)]">CGST</span>
                       <span className="font-mono">₹{formatInrNumber(invoice.totalCgst)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">SGST</span>
+                      <span className="text-[var(--q-ink-muted)]">SGST</span>
                       <span className="font-mono">₹{formatInrNumber(invoice.totalSgst)}</span>
                     </div>
                   </>
                 ) : (
                   <div className="flex justify-between">
-                    <span className="text-neutral-600">IGST</span>
+                    <span className="text-[var(--q-ink-muted)]">IGST</span>
                     <span className="font-mono">₹{formatInrNumber(invoice.totalIgst)}</span>
                   </div>
                 )}
                 {!toDecimal(invoice.roundOff).isZero() ? (
                   <div className="flex justify-between">
-                    <span className="text-neutral-600">Round-Off</span>
+                    <span className="text-[var(--q-ink-muted)]">Round-Off</span>
                     <span className="font-mono">₹{formatInrNumber(invoice.roundOff)}</span>
                   </div>
                 ) : null}
-                <div className="flex justify-between border-t border-neutral-300 pt-2 font-semibold text-neutral-950">
+                <div className="flex justify-between border-t border-[var(--q-border)] pt-2 font-semibold text-[var(--q-ink)]">
                   <span>Grand Total</span>
                   <span className="font-mono">₹{formatInrNumber(invoice.grandTotal)}</span>
                 </div>

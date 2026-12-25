@@ -17,7 +17,11 @@ test.describe("QuadOS Phase 2.3 standalone smoke suite", () => {
     const response = await page.goto("/");
     expect(response).not.toBeNull();
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { name: "QuadOS" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: "Audit-safe ERP built for Indian B2B trading and services.",
+      }),
+    ).toBeVisible();
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });

@@ -278,7 +278,7 @@ export function QuotationsClient({
         </CardHeader>
         <CardContent>
           {quotations.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No quotations yet. Create your first quotation to get started.
             </p>
           ) : (
@@ -301,7 +301,7 @@ export function QuotationsClient({
                       <TableCell className="font-medium">
                         <Link
                           href={`/app/sales/quotations/${q.id}`}
-                          className="text-neutral-950 hover:underline"
+                          className="text-[var(--q-ink)] hover:underline"
                         >
                           {q.quotationNumber}
                         </Link>
@@ -309,7 +309,7 @@ export function QuotationsClient({
                       <TableCell>{q.quotationDate}</TableCell>
                       <TableCell>{q.validUntil ?? "—"}</TableCell>
                       <TableCell>{customerMap.get(q.customerId)?.name ?? "Customer"}</TableCell>
-                      <TableCell className="text-xs text-neutral-600">
+                      <TableCell className="text-xs text-[var(--q-ink-muted)]">
                         {q.supplyType.replaceAll("_", " ")}
                       </TableCell>
                       <TableCell className="text-right font-mono">

@@ -208,11 +208,11 @@ export function TaxRatesClient({
                   <TableCell className="text-right font-mono text-xs">
                     {Number(rate.ratePercent)}%
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-neutral-600">
+                  <TableCell className="font-mono text-xs text-[var(--q-ink-muted)]">
                     {Number(rate.cgstPercent)}% / {Number(rate.sgstPercent)}% /{" "}
                     {Number(rate.igstPercent)}% / {Number(rate.cessPercent)}%
                   </TableCell>
-                  <TableCell className="text-xs text-neutral-600">
+                  <TableCell className="text-xs text-[var(--q-ink-muted)]">
                     {rate.effectiveFrom} → {rate.effectiveTo ?? "Open"}
                   </TableCell>
                   <TableCell>
@@ -360,21 +360,21 @@ export function TaxRatesClient({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-4 sm:col-span-3">
                 <div className="flex items-center gap-6">
-                  <label className="flex items-center gap-2 text-sm text-neutral-800">
+                  <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
                     <input
                       type="checkbox"
                       checked={isDefault}
                       onChange={(e) => setIsDefault(e.target.checked)}
-                      className="h-4 w-4 rounded border-neutral-300"
+                      className="h-4 w-4 rounded border-[var(--q-border)]"
                     />
                     Default rate
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-neutral-800">
+                  <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
                     <input
                       type="checkbox"
                       checked={isActive}
                       onChange={(e) => setIsActive(e.target.checked)}
-                      className="h-4 w-4 rounded border-neutral-300"
+                      className="h-4 w-4 rounded border-[var(--q-border)]"
                     />
                     Active
                   </label>

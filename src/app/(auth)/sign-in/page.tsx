@@ -40,11 +40,11 @@ export default function SignInPage() {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Sign in to QuadOS</CardTitle>
+      <CardHeader className="border-b border-[var(--q-border-subtle)] pb-4">
+        <CardTitle className="text-xl">Sign in to QuadOS</CardTitle>
         <CardDescription>Access your organization&apos;s ERP workspace.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="pt-5">
         <form onSubmit={handleSubmit} className="space-y-4">
           {error ? <Alert variant="destructive">{error}</Alert> : null}
           <div className="space-y-1.5">
@@ -54,6 +54,7 @@ export default function SignInPage() {
               type="email"
               autoComplete="email"
               required
+              placeholder="name@company.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -72,9 +73,9 @@ export default function SignInPage() {
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? "Signing in..." : "Sign In"}
           </Button>
-          <p className="text-center text-sm text-neutral-600">
+          <p className="text-center text-sm text-[var(--q-ink-muted)]">
             New to QuadOS?{" "}
-            <Link href="/sign-up" className="font-medium text-neutral-950 hover:underline">
+            <Link href="/sign-up" className="font-semibold text-[var(--q-accent)] hover:underline">
               Create an account
             </Link>
           </p>

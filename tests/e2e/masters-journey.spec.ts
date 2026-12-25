@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { computeGstinCheckDigit } from "../../src/lib/india";
+import { clickSidebarNav } from "./helpers/nav";
 
 function makeValidGstin(prefix14: string): string {
   const check = computeGstinCheckDigit(prefix14);
@@ -40,10 +41,8 @@ test.describe("QuadOS Phase 4.1b Masters browser journey (quados_test)", () => {
     await page.getByRole("button", { name: "Create Workspace" }).click();
     await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
-
     // 2. Tax Rates — verify auto-seeded GST_18 and EXEMPT
-    await nav.getByRole("link", { name: "Tax Rates" }).click();
+    await clickSidebarNav(page, "Tax Rates", "Accounting & Reports");
     await expect(page).toHaveURL(/\/app\/masters\/tax-rates/);
     const gst18Row = page.getByRole("row", { name: /GST_18/ });
     await expect(gst18Row).toBeVisible();
@@ -52,7 +51,7 @@ test.describe("QuadOS Phase 4.1b Masters browser journey (quados_test)", () => {
     await expect(page.getByRole("row", { name: /EXEMPT/ })).toBeVisible();
 
     // 3. Chart of Accounts — verify seeded Indian SMB accounts + add custom Expense
-    await nav.getByRole("link", { name: "Chart of Accounts" }).click();
+    await clickSidebarNav(page, "Chart of Accounts", "Accounting & Reports");
     await expect(page).toHaveURL(/\/app\/masters\/gl-accounts/);
     await expect(page.getByText("Accounts Receivable")).toBeVisible();
     await expect(page.getByText("Output CGST")).toBeVisible();
@@ -68,7 +67,7 @@ test.describe("QuadOS Phase 4.1b Masters browser journey (quados_test)", () => {
     await expect(page.getByRole("row", { name: /Office Rent/ })).toBeVisible();
 
     // 4. Parties — create MH Customer (valid GSTIN) & GJ Vendor (TDS 194C 2%)
-    await nav.getByRole("link", { name: "Parties" }).click();
+    await clickSidebarNav(page, "Parties");
     await expect(page).toHaveURL(/\/app\/masters\/parties/);
 
     await page.getByLabel("Party Type", { exact: true }).selectOption("CUSTOMER");
@@ -99,7 +98,7 @@ test.describe("QuadOS Phase 4.1b Masters browser journey (quados_test)", () => {
     await expect(page.getByRole("row", { name: /Mumbai Buyers Pvt Ltd/ })).toHaveCount(0);
 
     // 5. Items & Services — create tracked GOODS (₹45,000) & SERVICE (SAC + TDS 194J 10%)
-    await nav.getByRole("link", { name: "Items & Services" }).click();
+    await clickSidebarNav(page, "Items & Services");
     await expect(page).toHaveURL(/\/app\/masters\/items/);
 
     await page.getByLabel("Item Type", { exact: true }).selectOption("GOODS");

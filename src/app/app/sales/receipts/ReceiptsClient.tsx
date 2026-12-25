@@ -264,9 +264,9 @@ export function ReceiptsClient({
                 <Input id="r-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
               <div className="flex items-center justify-between sm:col-span-2 lg:col-span-3">
-                <p className="text-sm text-neutral-600">
+                <p className="text-sm text-[var(--q-ink-muted)]">
                   Gross Settled:{" "}
-                  <span className="font-mono font-semibold text-neutral-950">
+                  <span className="font-mono font-semibold text-[var(--q-ink)]">
                     ₹
                     {formatInrNumber(
                       toDecimal(netAmount || "0")
@@ -290,7 +290,7 @@ export function ReceiptsClient({
         </CardHeader>
         <CardContent>
           {receipts.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No payment receipts recorded yet.
             </p>
           ) : (
@@ -313,7 +313,7 @@ export function ReceiptsClient({
                       <TableCell className="font-medium">{r.paymentNumber}</TableCell>
                       <TableCell>{r.paymentDate}</TableCell>
                       <TableCell>{customerMap.get(r.partyId) ?? "Customer"}</TableCell>
-                      <TableCell className="text-xs text-neutral-600">
+                      <TableCell className="text-xs text-[var(--q-ink-muted)]">
                         {r.paymentMode.replaceAll("_", " ")}
                         {r.referenceNumber ? ` • ${r.referenceNumber}` : ""}
                       </TableCell>

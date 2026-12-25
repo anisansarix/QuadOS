@@ -278,7 +278,7 @@ export function PaymentsMadeClient({
               {hasBillTimeTds ? (
                 <label
                   htmlFor="pm-override-tds"
-                  className="flex cursor-pointer items-center gap-2 rounded-md border border-neutral-200 px-3 py-2 text-sm sm:col-span-2 lg:col-span-3"
+                  className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--q-border)] px-3 py-2 text-sm sm:col-span-2 lg:col-span-3"
                 >
                   <input
                     id="pm-override-tds"
@@ -294,9 +294,9 @@ export function PaymentsMadeClient({
                 <Input id="pm-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
               <div className="flex items-center justify-between sm:col-span-2 lg:col-span-3">
-                <p className="text-sm text-neutral-600">
+                <p className="text-sm text-[var(--q-ink-muted)]">
                   Gross Settlement:{" "}
-                  <span className="font-mono font-semibold text-neutral-950">
+                  <span className="font-mono font-semibold text-[var(--q-ink)]">
                     ₹
                     {formatInrNumber(
                       toDecimal(netAmount || "0")
@@ -320,7 +320,7 @@ export function PaymentsMadeClient({
         </CardHeader>
         <CardContent>
           {payments.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No vendor payments recorded yet.
             </p>
           ) : (
@@ -343,7 +343,7 @@ export function PaymentsMadeClient({
                       <TableCell className="font-medium">{p.paymentNumber}</TableCell>
                       <TableCell>{p.paymentDate}</TableCell>
                       <TableCell>{vendorMap.get(p.partyId) ?? "Vendor"}</TableCell>
-                      <TableCell className="text-xs text-neutral-600">
+                      <TableCell className="text-xs text-[var(--q-ink-muted)]">
                         {p.paymentMode.replaceAll("_", " ")}
                         {p.referenceNumber ? ` • ${p.referenceNumber}` : ""}
                       </TableCell>

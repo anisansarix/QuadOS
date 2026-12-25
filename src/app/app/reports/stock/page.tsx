@@ -33,7 +33,7 @@ export default async function StockReportsPage({
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
             Stock Summary &amp; Ledger
           </h1>
           <CompanySelector companies={companies} selectedCompanyId={selectedCompany.id} />
@@ -62,10 +62,10 @@ export default async function StockReportsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
+          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
             Stock Summary &amp; Ledger
           </h1>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-[var(--q-ink-muted)]">
             AS-2 moving weighted-average valuation and append-only stock movements.
           </p>
         </div>

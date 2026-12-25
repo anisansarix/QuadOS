@@ -189,7 +189,7 @@ export function DocumentLineEditor({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold text-neutral-900">Line Items</h3>
+          <h3 className="text-sm font-semibold text-[var(--q-ink)]">Line Items</h3>
           {preview ? (
             <Badge variant={preview.supplyType === "INTRA_STATE" ? "success" : "default"}>
               {preview.supplyType === "INTRA_STATE"
@@ -207,7 +207,7 @@ export function DocumentLineEditor({
         ) : null}
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-neutral-200">
+      <div className="overflow-x-auto rounded-md border border-[var(--q-border)]">
         <Table>
           <TableHeader>
             <TableRow>
@@ -335,12 +335,12 @@ export function DocumentLineEditor({
                       ))}
                     </Select>
                     {calc ? (
-                      <p className="mt-1 text-[11px] text-neutral-500">
+                      <p className="mt-1 text-[11px] text-[var(--q-ink-subtle)]">
                         Tax: ₹{formatInrNumber(calc.taxTotal)}
                       </p>
                     ) : null}
                   </TableCell>
-                  <TableCell className="text-right align-top font-mono text-sm font-medium text-neutral-900">
+                  <TableCell className="text-right align-top font-mono text-sm font-medium text-[var(--q-ink)]">
                     {calc ? `₹${formatInrNumber(calc.lineTotal)}` : "—"}
                   </TableCell>
                   {!disabled ? (
@@ -353,7 +353,7 @@ export function DocumentLineEditor({
                         onClick={() => handleRemoveLine(index)}
                         aria-label={`Remove line ${index + 1}`}
                       >
-                        <Trash2 className="h-4 w-4 text-neutral-500" aria-hidden="true" />
+                        <Trash2 className="h-4 w-4 text-[var(--q-ink-subtle)]" aria-hidden="true" />
                       </Button>
                     </TableCell>
                   ) : null}
@@ -365,56 +365,56 @@ export function DocumentLineEditor({
       </div>
 
       {preview ? (
-        <div className="grid gap-4 rounded-md border border-neutral-200 bg-neutral-50 p-4 md:grid-cols-2">
-          <div className="space-y-1 text-xs text-neutral-600">
-            <p className="font-medium text-neutral-800">Amount in Words</p>
+        <div className="grid gap-4 rounded-md border border-[var(--q-border)] bg-[var(--q-canvas)] p-4 md:grid-cols-2">
+          <div className="space-y-1 text-xs text-[var(--q-ink-muted)]">
+            <p className="font-medium text-[var(--q-ink)]">Amount in Words</p>
             <p>{formatInrAmountInWords(preview.grandTotal)}</p>
           </div>
           <div className="space-y-1.5 text-sm">
-            <div className="flex justify-between text-neutral-600">
+            <div className="flex justify-between text-[var(--q-ink-muted)]">
               <span>Subtotal</span>
               <span className="font-mono">₹{formatInrNumber(preview.subtotal)}</span>
             </div>
             {toDecimal(preview.totalDiscount).gt(0) ? (
-              <div className="flex justify-between text-neutral-600">
+              <div className="flex justify-between text-[var(--q-ink-muted)]">
                 <span>Discount</span>
                 <span className="font-mono">-₹{formatInrNumber(preview.totalDiscount)}</span>
               </div>
             ) : null}
-            <div className="flex justify-between text-neutral-700">
+            <div className="flex justify-between text-[var(--q-ink-muted)]">
               <span>Taxable Value</span>
               <span className="font-mono">₹{formatInrNumber(preview.totalTaxable)}</span>
             </div>
             {preview.supplyType === "INTRA_STATE" ? (
               <>
-                <div className="flex justify-between text-neutral-600">
+                <div className="flex justify-between text-[var(--q-ink-muted)]">
                   <span>CGST</span>
                   <span className="font-mono">₹{formatInrNumber(preview.totalCgst)}</span>
                 </div>
-                <div className="flex justify-between text-neutral-600">
+                <div className="flex justify-between text-[var(--q-ink-muted)]">
                   <span>SGST</span>
                   <span className="font-mono">₹{formatInrNumber(preview.totalSgst)}</span>
                 </div>
               </>
             ) : (
-              <div className="flex justify-between text-neutral-600">
+              <div className="flex justify-between text-[var(--q-ink-muted)]">
                 <span>IGST</span>
                 <span className="font-mono">₹{formatInrNumber(preview.totalIgst)}</span>
               </div>
             )}
             {toDecimal(preview.totalCess).gt(0) ? (
-              <div className="flex justify-between text-neutral-600">
+              <div className="flex justify-between text-[var(--q-ink-muted)]">
                 <span>Cess</span>
                 <span className="font-mono">₹{formatInrNumber(preview.totalCess)}</span>
               </div>
             ) : null}
             {!toDecimal(preview.roundOff).isZero() ? (
-              <div className="flex justify-between text-neutral-600">
+              <div className="flex justify-between text-[var(--q-ink-muted)]">
                 <span>Round-Off ({roundingMode})</span>
                 <span className="font-mono">₹{formatInrNumber(preview.roundOff)}</span>
               </div>
             ) : null}
-            <div className="flex justify-between border-t border-neutral-300 pt-2 text-base font-semibold text-neutral-950">
+            <div className="flex justify-between border-t border-[var(--q-border)] pt-2 text-base font-semibold text-[var(--q-ink)]">
               <span>Grand Total</span>
               <span className="font-mono">₹{formatInrNumber(preview.grandTotal)}</span>
             </div>

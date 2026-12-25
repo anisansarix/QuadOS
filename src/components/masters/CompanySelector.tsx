@@ -21,7 +21,7 @@ export function CompanySelector({
 
   return (
     <div className="flex items-center gap-2">
-      <Label htmlFor="masters-company-selector" className="text-xs text-neutral-500">
+      <Label htmlFor="masters-company-selector" className="text-xs text-[var(--q-ink-subtle)]">
         Company
       </Label>
       <Select

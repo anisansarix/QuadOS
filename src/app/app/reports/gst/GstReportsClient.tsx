@@ -170,7 +170,7 @@ export function GstReportsClient({
             </CardHeader>
             <CardContent>
               {sales.rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-neutral-500">
+                <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
                   No posted sales documents in this period.
                 </p>
               ) : (
@@ -234,7 +234,9 @@ export function GstReportsClient({
             </CardHeader>
             <CardContent>
               {sales.hsnSummary.length === 0 ? (
-                <p className="py-4 text-center text-sm text-neutral-500">No HSN/SAC data.</p>
+                <p className="py-4 text-center text-sm text-[var(--q-ink-subtle)]">
+                  No HSN/SAC data.
+                </p>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
@@ -310,7 +312,7 @@ export function GstReportsClient({
             </CardHeader>
             <CardContent>
               {purchases.rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-neutral-500">
+                <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
                   No posted purchase documents in this period.
                 </p>
               ) : (
@@ -375,7 +377,9 @@ export function GstReportsClient({
               </CardHeader>
               <CardContent>
                 {purchases.tdsPayableBySection.length === 0 ? (
-                  <p className="text-sm text-neutral-500">No TDS payable in this period.</p>
+                  <p className="text-sm text-[var(--q-ink-subtle)]">
+                    No TDS payable in this period.
+                  </p>
                 ) : (
                   <Table>
                     <TableHeader>
@@ -405,7 +409,9 @@ export function GstReportsClient({
               </CardHeader>
               <CardContent>
                 {purchases.tdsReceivableBySection.length === 0 ? (
-                  <p className="text-sm text-neutral-500">No TDS receivable in this period.</p>
+                  <p className="text-sm text-[var(--q-ink-subtle)]">
+                    No TDS receivable in this period.
+                  </p>
                 ) : (
                   <Table>
                     <TableHeader>

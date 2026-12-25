@@ -8,4 +8,5 @@ next-env.d.ts
 drizzle/meta/
 docs/
 .agents/
+.github/skills/
 *.md

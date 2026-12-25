@@ -210,21 +210,21 @@ export function OnboardingForm() {
           </div>
 
           <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:gap-6">
-            <label className="flex items-center gap-2 text-sm text-neutral-800">
+            <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
               <input
                 type="checkbox"
                 checked={inventoryEnabled}
                 onChange={(e) => setInventoryEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300"
+                className="h-4 w-4 rounded border-[var(--q-border)]"
               />
               Inventory &amp; Warehouses (Trading / Wholesale)
             </label>
-            <label className="flex items-center gap-2 text-sm text-neutral-800">
+            <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
               <input
                 type="checkbox"
                 checked={servicesEnabled}
                 onChange={(e) => setServicesEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300"
+                className="h-4 w-4 rounded border-[var(--q-border)]"
               />
               Services &amp; Agencies
             </label>

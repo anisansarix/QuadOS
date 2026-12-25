@@ -41,11 +41,11 @@ export default function SignUpPage() {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Create your account</CardTitle>
+      <CardHeader className="border-b border-[var(--q-border-subtle)] pb-4">
+        <CardTitle className="text-xl">Create your account</CardTitle>
         <CardDescription>Start setting up your Indian B2B workspace in minutes.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="pt-5">
         <form onSubmit={handleSubmit} className="space-y-4">
           {error ? <Alert variant="destructive">{error}</Alert> : null}
           <div className="space-y-1.5">
@@ -55,6 +55,7 @@ export default function SignUpPage() {
               type="text"
               autoComplete="name"
               required
+              placeholder="Ananya Deshmukh"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -66,6 +67,7 @@ export default function SignUpPage() {
               type="email"
               autoComplete="email"
               required
+              placeholder="name@company.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -85,9 +87,9 @@ export default function SignUpPage() {
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? "Creating account..." : "Create Account"}
           </Button>
-          <p className="text-center text-sm text-neutral-600">
+          <p className="text-center text-sm text-[var(--q-ink-muted)]">
             Already have an account?{" "}
-            <Link href="/sign-in" className="font-medium text-neutral-950 hover:underline">
+            <Link href="/sign-in" className="font-semibold text-[var(--q-accent)] hover:underline">
               Sign in
             </Link>
           </p>

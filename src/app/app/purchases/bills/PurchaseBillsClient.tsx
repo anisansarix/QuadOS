@@ -163,7 +163,7 @@ export function PurchaseBillsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Label htmlFor="bill-status-filter" className="text-xs text-neutral-500">
+          <Label htmlFor="bill-status-filter" className="text-xs text-[var(--q-ink-subtle)]">
             Status
           </Label>
           <Select
@@ -386,7 +386,7 @@ export function PurchaseBillsClient({
         </CardHeader>
         <CardContent>
           {filteredBills.length === 0 ? (
-            <p className="py-6 text-center text-sm text-neutral-500">
+            <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
               No purchase bills match the current filter.
             </p>
           ) : (
@@ -413,12 +413,12 @@ export function PurchaseBillsClient({
                       <TableCell className="font-medium">
                         <Link
                           href={`/app/purchases/bills/${b.id}`}
-                          className="text-neutral-950 hover:underline"
+                          className="text-[var(--q-ink)] hover:underline"
                         >
                           {b.billNumber ?? "DRAFT"}
                         </Link>
                       </TableCell>
-                      <TableCell className="text-xs text-neutral-600">
+                      <TableCell className="text-xs text-[var(--q-ink-muted)]">
                         {b.vendorBillNumber ?? "—"}
                       </TableCell>
                       <TableCell>{b.billDate}</TableCell>

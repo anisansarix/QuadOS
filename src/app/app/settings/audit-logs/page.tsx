@@ -29,8 +29,10 @@ export default async function AuditLogsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Audit Log</h1>
-        <p className="text-sm text-neutral-600">
+        <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
+          Audit Log
+        </h1>
+        <p className="text-sm text-[var(--q-ink-muted)]">
           Immutable, tenant-scoped trail of security and configuration events.
         </p>
       </div>
