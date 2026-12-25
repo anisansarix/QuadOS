@@ -1,6 +1,7 @@
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, or } from "drizzle-orm";
 
 import { normalizeGstin, validateGstin } from "@/lib/india";
+import { buildPaginatedResult, decodeCursor, type PaginatedResult } from "@/lib/pagination";
 import type {
   CreatePartyInput,
   ListPartiesQuery,
@@ -40,7 +41,47 @@ export async function listParties(ctx: TenantContext, query: ListPartiesQuery = 
       .select()
       .from(parties)
       .where(and(...conditions))
-      .orderBy(asc(parties.name));
+      .orderBy(asc(parties.name), asc(parties.id));
+  });
+}
+
+export async function listPartiesPaginated(
+  ctx: TenantContext,
+  query: ListPartiesQuery & { limit?: number; cursor?: string } = {},
+): Promise<PaginatedResult<typeof parties.$inferSelect>> {
+  authorize(ctx, "party:read");
+  const limit = Math.min(100, Math.max(1, query.limit ?? 50));
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const conditions = [eq(parties.organizationId, ctx.organizationId)];
+    if (query.companyId) conditions.push(eq(parties.companyId, query.companyId));
+    if (query.partyType) conditions.push(eq(parties.partyType, query.partyType));
+    if (query.isActive !== undefined) conditions.push(eq(parties.isActive, query.isActive));
+    if (query.search) {
+      const pattern = `%${query.search}%`;
+      conditions.push(
+        or(
+          ilike(parties.name, pattern),
+          ilike(parties.code, pattern),
+          ilike(parties.gstin, pattern),
+        )!,
+      );
+    }
+    if (query.cursor) {
+      const c = decodeCursor(query.cursor);
+      if (!c.name || !c.id) throw new ValidationError("INVALID_CURSOR: Missing name/id");
+      conditions.push(
+        or(gt(parties.name, c.name), and(eq(parties.name, c.name), gt(parties.id, c.id)))!,
+      );
+    }
+
+    const rows = await tx
+      .select()
+      .from(parties)
+      .where(and(...conditions))
+      .orderBy(asc(parties.name), asc(parties.id))
+      .limit(limit + 1);
+
+    return buildPaginatedResult(rows, limit, (last) => ({ name: last.name, id: last.id }));
   });
 }
 

@@ -66,6 +66,7 @@ export async function withIdempotency<T>(
     .onConflictDoNothing()
     .returning({ id: idempotencyKeys.id });
 
+  let recordId: string;
   if (inserted.length === 0) {
     const [existing] = await tx
       .select()
@@ -83,16 +84,41 @@ export async function withIdempotency<T>(
     if (!existing) {
       throw new ConflictError("IDEMPOTENCY_KEY_CONFLICT");
     }
-    if (existing.requestHash !== requestHash) {
-      throw new ConflictError("IDEMPOTENCY_KEY_PAYLOAD_MISMATCH");
+
+    if (existing.expiresAt.getTime() <= Date.now()) {
+      await tx
+        .delete(idempotencyKeys)
+        .where(
+          and(
+            eq(idempotencyKeys.organizationId, params.organizationId),
+            eq(idempotencyKeys.id, existing.id),
+          ),
+        );
+      const [replaced] = await tx
+        .insert(idempotencyKeys)
+        .values({
+          organizationId: params.organizationId,
+          operation: params.operation,
+          idempotencyKey: key,
+          requestHash,
+          status: "IN_PROGRESS",
+          expiresAt,
+        })
+        .returning({ id: idempotencyKeys.id });
+      recordId = replaced!.id;
+    } else {
+      if (existing.requestHash !== requestHash) {
+        throw new ConflictError("IDEMPOTENCY_KEY_PAYLOAD_MISMATCH");
+      }
+      if (existing.status === "COMPLETED") {
+        return { replayed: true, result: existing.responseBody as T };
+      }
+      throw new ConflictError("Request with this idempotency key is already in progress");
     }
-    if (existing.status === "COMPLETED") {
-      return { replayed: true, result: existing.responseBody as T };
-    }
-    throw new ConflictError("Request with this idempotency key is already in progress");
+  } else {
+    recordId = inserted[0]!.id;
   }
 
-  const recordId = inserted[0]!.id;
   const { result, resourceId } = await params.execute();
 
   await tx

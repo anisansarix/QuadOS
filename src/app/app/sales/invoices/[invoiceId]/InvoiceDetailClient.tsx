@@ -24,6 +24,7 @@ import { SalesStatusBadge } from "@/components/sales/SalesStatusBadge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineVoidDocumentForm } from "@/components/ui/InlineVoidDocumentForm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -148,6 +149,7 @@ export function InvoiceDetailClient({
 
   // Payment receipt inline panel state
   const [showReceiptForm, setShowReceiptForm] = useState(false);
+  const [showVoidForm, setShowVoidForm] = useState(false);
   const [receiptDate, setReceiptDate] = useState(() => formatIstDate(new Date()));
   const [paymentMode, setPaymentMode] = useState<"BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH">(
     "BANK_TRANSFER",
@@ -398,6 +400,22 @@ export function InvoiceDetailClient({
               Record Payment Receipt
             </Button>
           ) : null}
+          {isPosted &&
+          canPost &&
+          Number(invoice.paidAmount) === 0 &&
+          Number(invoice.creditedAmount) === 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setShowVoidForm((v) => !v);
+                setShowReceiptForm(false);
+                setShowCreditNoteForm(false);
+              }}
+            >
+              Void Invoice
+            </Button>
+          ) : null}
           {isPosted && canWrite ? (
             <Button
               variant="outline"
@@ -429,6 +447,18 @@ export function InvoiceDetailClient({
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
+      {showVoidForm ? (
+        <InlineVoidDocumentForm
+          endpoint={`/api/v1/sales/invoices/${invoice.id}/void`}
+          documentLabel="Invoice"
+          defaultDate={invoice.invoiceDate}
+          onSuccess={() => {
+            setShowVoidForm(false);
+            setSuccess("Invoice voided via append-only REVERSAL journal.");
+          }}
+          onCancel={() => setShowVoidForm(false)}
+        />
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>

@@ -131,19 +131,32 @@ export class RateLimiter {
 
 export const defaultRateLimiter = new RateLimiter();
 
-function extractClientIp(request: Request): string {
+export function extractClientIp(request: Request, trustProxyHops?: number): string {
+  const rawHops =
+    trustProxyHops !== undefined ? trustProxyHops : Number(process.env.TRUST_PROXY_HOPS ?? 0);
+  const hops = Number.isFinite(rawHops) ? Math.min(5, Math.max(0, Math.floor(rawHops))) : 0;
+
+  if (hops <= 0) {
+    return "direct";
+  }
+
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first && first.length <= 64) {
-      return first;
+    const entries = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0 && part.length <= 64);
+    if (entries.length > 0) {
+      const idx = Math.max(0, entries.length - hops);
+      return entries[idx] ?? "direct";
     }
   }
+
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp && realIp.length <= 64) {
     return realIp;
   }
-  return "local";
+  return "direct";
 }
 
 export interface EnforceRateLimitOptions {

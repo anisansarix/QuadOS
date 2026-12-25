@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { handleApiError } from "@/server/http/api";
 import { RateLimitError } from "@/server/http/errors";
-import { InMemoryRateLimitStore, RateLimiter } from "@/server/http/rate-limit";
+import { extractClientIp, InMemoryRateLimitStore, RateLimiter } from "@/server/http/rate-limit";
 
 describe("Server-side rate limiter & safe API error mapping", () => {
   it("allows requests within limit and decrements remaining quota", () => {
@@ -105,5 +105,14 @@ describe("Server-side rate limiter & safe API error mapping", () => {
     expect(rawText).toContain("Internal server error");
     expect(rawText).not.toContain("SELECT password");
     expect(rawText).not.toContain("auth_users");
+  });
+
+  it("ignores spoofed X-Forwarded-For unless trustProxyHops is explicitly enabled", () => {
+    const req = new Request("http://127.0.0.1:3000/api/v1/health", {
+      headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.7" },
+    });
+    expect(extractClientIp(req, 0)).toBe("direct");
+    expect(extractClientIp(req, 1)).toBe("198.51.100.7");
+    expect(extractClientIp(req, 2)).toBe("1.2.3.4");
   });
 });

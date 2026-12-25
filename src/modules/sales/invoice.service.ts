@@ -1,8 +1,9 @@
 import Decimal from "decimal.js";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, lt, lte, or, sql } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
+import { buildPaginatedResult, decodeCursor, type PaginatedResult } from "@/lib/pagination";
 import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
   assertWarehousesInCompany,
@@ -54,7 +55,80 @@ export async function listInvoices(ctx: TenantContext, query: ListSalesQuery = {
       .select()
       .from(salesInvoices)
       .where(and(...conditions))
-      .orderBy(desc(salesInvoices.invoiceDate), desc(salesInvoices.createdAt));
+      .orderBy(
+        desc(salesInvoices.invoiceDate),
+        desc(salesInvoices.createdAt),
+        desc(salesInvoices.id),
+      );
+  });
+}
+
+export async function listInvoicesPaginated(
+  ctx: TenantContext,
+  query: ListSalesQuery & {
+    limit?: number;
+    cursor?: string;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
+  } = {},
+): Promise<PaginatedResult<typeof salesInvoices.$inferSelect>> {
+  authorize(ctx, "sales:read");
+  const limit = Math.min(100, Math.max(1, query.limit ?? 50));
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const conditions = [eq(salesInvoices.organizationId, ctx.organizationId)];
+    if (query.companyId) conditions.push(eq(salesInvoices.companyId, query.companyId));
+    if (query.customerId) conditions.push(eq(salesInvoices.customerId, query.customerId));
+    if (query.status) conditions.push(eq(salesInvoices.status, query.status));
+    if (query.fromDate) conditions.push(gte(salesInvoices.invoiceDate, query.fromDate));
+    if (query.toDate) conditions.push(lte(salesInvoices.invoiceDate, query.toDate));
+    if (query.search) {
+      const pattern = `%${query.search}%`;
+      conditions.push(
+        or(
+          ilike(salesInvoices.invoiceNumber, pattern),
+          ilike(salesInvoices.customerName, pattern),
+        )!,
+      );
+    }
+    if (query.cursor) {
+      const c = decodeCursor(query.cursor);
+      if (!c.invoiceDate || !c.createdAt || !c.id) {
+        throw new ValidationError("INVALID_CURSOR: Missing invoice cursor fields");
+      }
+      const cCreated = new Date(c.createdAt);
+      if (Number.isNaN(cCreated.getTime())) {
+        throw new ValidationError("INVALID_CURSOR: Invalid createdAt");
+      }
+      conditions.push(
+        or(
+          lt(salesInvoices.invoiceDate, c.invoiceDate),
+          and(eq(salesInvoices.invoiceDate, c.invoiceDate), lt(salesInvoices.createdAt, cCreated)),
+          and(
+            eq(salesInvoices.invoiceDate, c.invoiceDate),
+            eq(salesInvoices.createdAt, cCreated),
+            lt(salesInvoices.id, c.id),
+          ),
+        )!,
+      );
+    }
+
+    const rows = await tx
+      .select()
+      .from(salesInvoices)
+      .where(and(...conditions))
+      .orderBy(
+        desc(salesInvoices.invoiceDate),
+        desc(salesInvoices.createdAt),
+        desc(salesInvoices.id),
+      )
+      .limit(limit + 1);
+
+    return buildPaginatedResult(rows, limit, (last) => ({
+      invoiceDate: last.invoiceDate,
+      createdAt: last.createdAt.toISOString(),
+      id: last.id,
+    }));
   });
 }
 

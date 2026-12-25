@@ -73,6 +73,7 @@ const child = spawn(process.execPath, [serverEntry], {
     TRUSTED_ORIGINS: baseUrl,
     JOBS_IN_PROCESS: "true",
     EMAIL_PROVIDER: "console",
+    ALLOW_CONSOLE_EMAIL_IN_PROD: "true",
     STORAGE_PROVIDER: "local",
     STORAGE_LOCAL_DIR: e2eStorageDir,
   },

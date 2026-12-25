@@ -15,6 +15,7 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineVoidDocumentForm } from "@/components/ui/InlineVoidDocumentForm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -142,6 +143,7 @@ export function PurchaseBillDetailClient({
 
   // Payment Made inline panel state
   const [showPaymentForm, setShowPaymentForm] = useState(false);
+  const [showVoidForm, setShowVoidForm] = useState(false);
   const [paymentDate, setPaymentDate] = useState(() => formatIstDate(new Date()));
   const [paymentMode, setPaymentMode] = useState<"BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH">(
     "BANK_TRANSFER",
@@ -411,6 +413,22 @@ export function PurchaseBillDetailClient({
               Record Payment Made
             </Button>
           ) : null}
+          {isPosted &&
+          canPost &&
+          Number(bill.paidAmount) === 0 &&
+          Number(bill.debitedAmount) === 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setShowVoidForm((v) => !v);
+                setShowPaymentForm(false);
+                setShowDebitNoteForm(false);
+              }}
+            >
+              Void Bill
+            </Button>
+          ) : null}
           {isPosted && canWrite ? (
             <Button
               variant="outline"
@@ -442,6 +460,18 @@ export function PurchaseBillDetailClient({
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {success ? <Alert variant="success">{success}</Alert> : null}
+      {showVoidForm ? (
+        <InlineVoidDocumentForm
+          endpoint={`/api/v1/purchases/bills/${bill.id}/void`}
+          documentLabel="Purchase Bill"
+          defaultDate={bill.billDate}
+          onSuccess={() => {
+            setShowVoidForm(false);
+            setSuccess("Purchase bill voided via append-only REVERSAL journal.");
+          }}
+          onCancel={() => setShowVoidForm(false)}
+        />
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Card>

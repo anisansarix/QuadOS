@@ -1,7 +1,8 @@
 import Decimal from "decimal.js";
-import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or } from "drizzle-orm";
 
 import { toDecimal } from "@/lib/money";
+import { buildPaginatedResult, decodeCursor, type PaginatedResult } from "@/lib/pagination";
 import type {
   CreateManualJournalInput,
   ListJournalsQuery,
@@ -136,6 +137,67 @@ export async function listJournals(ctx: TenantContext, query: ListJournalsQuery)
         reversedJournalEntryId: revOf?.reversedJournalEntryId ?? null,
       };
     });
+  });
+}
+
+export async function listJournalsPaginated(
+  ctx: TenantContext,
+  query: ListJournalsQuery & { cursor?: string; search?: string },
+): Promise<PaginatedResult<typeof journalEntries.$inferSelect>> {
+  authorize(ctx, "accounting:read");
+  const limit = Math.min(100, Math.max(1, query.limit ?? 50));
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const conditions = [
+      eq(journalEntries.organizationId, ctx.organizationId),
+      eq(journalEntries.companyId, query.companyId),
+    ];
+    if (query.sourceDocType) conditions.push(eq(journalEntries.sourceDocType, query.sourceDocType));
+    if (query.fromDate) conditions.push(gte(journalEntries.entryDate, query.fromDate));
+    if (query.toDate) conditions.push(lte(journalEntries.entryDate, query.toDate));
+    if (query.search) {
+      const pattern = `%${query.search}%`;
+      conditions.push(
+        or(ilike(journalEntries.entryNumber, pattern), ilike(journalEntries.narration, pattern))!,
+      );
+    }
+    if (query.cursor) {
+      const c = decodeCursor(query.cursor);
+      if (!c.entryDate || !c.createdAt || !c.id) {
+        throw new ValidationError("INVALID_CURSOR: Missing journal cursor fields");
+      }
+      const cCreated = new Date(c.createdAt);
+      if (Number.isNaN(cCreated.getTime())) {
+        throw new ValidationError("INVALID_CURSOR: Invalid createdAt");
+      }
+      conditions.push(
+        or(
+          lt(journalEntries.entryDate, c.entryDate),
+          and(eq(journalEntries.entryDate, c.entryDate), lt(journalEntries.createdAt, cCreated)),
+          and(
+            eq(journalEntries.entryDate, c.entryDate),
+            eq(journalEntries.createdAt, cCreated),
+            lt(journalEntries.id, c.id),
+          ),
+        )!,
+      );
+    }
+
+    const rows = await tx
+      .select()
+      .from(journalEntries)
+      .where(and(...conditions))
+      .orderBy(
+        desc(journalEntries.entryDate),
+        desc(journalEntries.createdAt),
+        desc(journalEntries.id),
+      )
+      .limit(limit + 1);
+
+    return buildPaginatedResult(rows, limit, (last) => ({
+      entryDate: last.entryDate,
+      createdAt: last.createdAt.toISOString(),
+      id: last.id,
+    }));
   });
 }
 

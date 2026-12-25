@@ -46,9 +46,13 @@ try {
   });
   try {
     await boss.start();
-    // Ensure the default QuadOS queue exists so quados_app never needs DDL
+    // Ensure default QuadOS queues exist so quados_app never needs DDL
     await boss.createQueue("quados.send-invoice-email", {
       retryLimit: 3,
+      retryBackoff: true,
+    });
+    await boss.createQueue("quados.cleanup-idempotency-keys", {
+      retryLimit: 2,
       retryBackoff: true,
     });
   } finally {

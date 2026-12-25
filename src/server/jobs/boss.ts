@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 
 export const JOB_QUEUES = {
   SEND_INVOICE_EMAIL: "quados.send-invoice-email",
+  CLEANUP_IDEMPOTENCY_KEYS: "quados.cleanup-idempotency-keys",
 } as const;
 
 let singletonBoss: PgBoss | null = null;

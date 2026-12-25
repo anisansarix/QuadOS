@@ -68,6 +68,7 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      ALLOW_CONSOLE_EMAIL_IN_PROD: ${ALLOW_CONSOLE_EMAIL_IN_PROD:-false}
       EMAIL_FROM: ${EMAIL_FROM:-noreply@quados.local}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -77,6 +78,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       JOBS_IN_PROCESS: ${JOBS_IN_PROCESS:-true}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
     volumes:
       - quados_storage:/app/.quados-storage
 
@@ -112,6 +114,7 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      ALLOW_CONSOLE_EMAIL_IN_PROD: ${ALLOW_CONSOLE_EMAIL_IN_PROD:-false}
       EMAIL_FROM: ${EMAIL_FROM:-noreply@quados.local}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

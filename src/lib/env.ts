@@ -50,6 +50,7 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: optionalNonEmpty(),
   S3_FORCE_PATH_STYLE: defaultedBool("false"),
   EMAIL_PROVIDER: emptyToUndefined(z.enum(["console", "smtp", "resend"]).default("console")),
+  ALLOW_CONSOLE_EMAIL_IN_PROD: defaultedBool("false"),
   EMAIL_FROM: emptyToUndefined(z.string().min(1).default("noreply@quados.local")),
   SMTP_HOST: optionalNonEmpty(),
   SMTP_PORT: emptyToUndefined(z.coerce.number().int().positive().max(65535).optional()),
@@ -58,6 +59,7 @@ const envSchema = z.object({
   SMTP_PASS: optionalNonEmpty(),
   RESEND_API_KEY: optionalNonEmpty(),
   JOBS_IN_PROCESS: defaultedBool("false"),
+  TRUST_PROXY_HOPS: emptyToUndefined(z.coerce.number().int().min(0).max(5).default(0)),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

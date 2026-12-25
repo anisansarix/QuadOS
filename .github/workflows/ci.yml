@@ -177,6 +177,7 @@ jobs:
           BETTER_AUTH_SECRET=ci_ephemeral_docker_auth_secret_min_32_chars_123456
           STORAGE_PROVIDER=local
           EMAIL_PROVIDER=console
+          ALLOW_CONSOLE_EMAIL_IN_PROD=true
           JOBS_IN_PROCESS=true
           RATE_LIMIT_ENABLED=true
           EOF

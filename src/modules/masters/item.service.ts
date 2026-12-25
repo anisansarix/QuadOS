@@ -1,4 +1,6 @@
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, or } from "drizzle-orm";
+
+import { buildPaginatedResult, decodeCursor, type PaginatedResult } from "@/lib/pagination";
 
 import type { CreateItemInput, ListItemsQuery, UpdateItemInput } from "@/modules/masters/schemas";
 import { recordAuditLog } from "@/server/audit";
@@ -35,7 +37,45 @@ export async function listItems(ctx: TenantContext, query: ListItemsQuery = {}) 
       .select()
       .from(items)
       .where(and(...conditions))
-      .orderBy(asc(items.name));
+      .orderBy(asc(items.name), asc(items.id));
+  });
+}
+
+export async function listItemsPaginated(
+  ctx: TenantContext,
+  query: ListItemsQuery & { limit?: number; cursor?: string } = {},
+): Promise<PaginatedResult<typeof items.$inferSelect>> {
+  authorize(ctx, "item:read");
+  const limit = Math.min(100, Math.max(1, query.limit ?? 50));
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const conditions = [eq(items.organizationId, ctx.organizationId)];
+    if (query.companyId) conditions.push(eq(items.companyId, query.companyId));
+    if (query.itemType) conditions.push(eq(items.itemType, query.itemType));
+    if (query.isActive !== undefined) conditions.push(eq(items.isActive, query.isActive));
+    if (query.search) {
+      const pattern = `%${query.search}%`;
+      conditions.push(
+        or(
+          ilike(items.name, pattern),
+          ilike(items.sku, pattern),
+          ilike(items.hsnSacCode, pattern),
+        )!,
+      );
+    }
+    if (query.cursor) {
+      const c = decodeCursor(query.cursor);
+      if (!c.name || !c.id) throw new ValidationError("INVALID_CURSOR: Missing name/id");
+      conditions.push(or(gt(items.name, c.name), and(eq(items.name, c.name), gt(items.id, c.id)))!);
+    }
+
+    const rows = await tx
+      .select()
+      .from(items)
+      .where(and(...conditions))
+      .orderBy(asc(items.name), asc(items.id))
+      .limit(limit + 1);
+
+    return buildPaginatedResult(rows, limit, (last) => ({ name: last.name, id: last.id }));
   });
 }
 

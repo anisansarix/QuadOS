@@ -148,6 +148,13 @@
       "when": 1798050220000,
       "tag": "0020_reversals_journals_advances_period_locks",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798050230000,
+      "tag": "0021_idempotency_cleanup_and_pagination_indexes",
+      "breakpoints": true
     }
   ]
 }

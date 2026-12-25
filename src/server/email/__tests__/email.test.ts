@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ConsoleEmailProvider, ResendEmailProvider, SmtpEmailProvider } from "@/server/email";
+import {
+  assertProductionEmailConfig,
+  ConsoleEmailProvider,
+  ResendEmailProvider,
+  SmtpEmailProvider,
+} from "@/server/email";
 import { ValidationError } from "@/server/http/errors";
 
 describe("EmailProvider adapters", () => {
@@ -84,5 +89,29 @@ describe("EmailProvider adapters", () => {
           from: "noreply@quados.local",
         }),
     ).toThrow(ValidationError);
+  });
+
+  it("blocks EMAIL_PROVIDER=console in production unless explicitly allowed", () => {
+    expect(() =>
+      assertProductionEmailConfig({
+        NODE_ENV: "production",
+        EMAIL_PROVIDER: "console",
+      }),
+    ).toThrow(/CONSOLE_EMAIL_DISALLOWED_IN_PRODUCTION/);
+
+    expect(() =>
+      assertProductionEmailConfig({
+        NODE_ENV: "production",
+        EMAIL_PROVIDER: "console",
+        ALLOW_CONSOLE_EMAIL_IN_PROD: "true",
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertProductionEmailConfig({
+        NODE_ENV: "production",
+        EMAIL_PROVIDER: "smtp",
+      }),
+    ).not.toThrow();
   });
 });

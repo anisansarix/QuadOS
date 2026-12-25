@@ -1,8 +1,9 @@
 import Decimal from "decimal.js";
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, lt, lte, ne, or, sql } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
+import { buildPaginatedResult, decodeCursor, type PaginatedResult } from "@/lib/pagination";
 import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
   assertWarehousesInCompany,
@@ -88,7 +89,73 @@ export async function listPurchaseBills(ctx: TenantContext, query: ListPurchases
       .select()
       .from(purchaseBills)
       .where(and(...conditions))
-      .orderBy(desc(purchaseBills.billDate), desc(purchaseBills.createdAt));
+      .orderBy(desc(purchaseBills.billDate), desc(purchaseBills.createdAt), desc(purchaseBills.id));
+  });
+}
+
+export async function listPurchaseBillsPaginated(
+  ctx: TenantContext,
+  query: ListPurchasesQuery & {
+    limit?: number;
+    cursor?: string;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
+  } = {},
+): Promise<PaginatedResult<typeof purchaseBills.$inferSelect>> {
+  authorize(ctx, "purchase:read");
+  const limit = Math.min(100, Math.max(1, query.limit ?? 50));
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const conditions = [eq(purchaseBills.organizationId, ctx.organizationId)];
+    if (query.companyId) conditions.push(eq(purchaseBills.companyId, query.companyId));
+    if (query.vendorId) conditions.push(eq(purchaseBills.vendorId, query.vendorId));
+    if (query.status) conditions.push(eq(purchaseBills.status, query.status));
+    if (query.fromDate) conditions.push(gte(purchaseBills.billDate, query.fromDate));
+    if (query.toDate) conditions.push(lte(purchaseBills.billDate, query.toDate));
+    if (query.search) {
+      const pattern = `%${query.search}%`;
+      conditions.push(
+        or(
+          ilike(purchaseBills.billNumber, pattern),
+          ilike(purchaseBills.vendorBillNumber, pattern),
+          ilike(purchaseBills.vendorName, pattern),
+        )!,
+      );
+    }
+    if (query.cursor) {
+      const c = decodeCursor(query.cursor);
+      if (!c.billDate || !c.createdAt || !c.id) {
+        throw new ValidationError("INVALID_CURSOR: Missing bill cursor fields");
+      }
+      const cCreated = new Date(c.createdAt);
+      if (Number.isNaN(cCreated.getTime())) {
+        throw new ValidationError("INVALID_CURSOR: Invalid createdAt");
+      }
+      conditions.push(
+        or(
+          lt(purchaseBills.billDate, c.billDate),
+          and(eq(purchaseBills.billDate, c.billDate), lt(purchaseBills.createdAt, cCreated)),
+          and(
+            eq(purchaseBills.billDate, c.billDate),
+            eq(purchaseBills.createdAt, cCreated),
+            lt(purchaseBills.id, c.id),
+          ),
+        )!,
+      );
+    }
+
+    const rows = await tx
+      .select()
+      .from(purchaseBills)
+      .where(and(...conditions))
+      .orderBy(desc(purchaseBills.billDate), desc(purchaseBills.createdAt), desc(purchaseBills.id))
+      .limit(limit + 1);
+
+    return buildPaginatedResult(rows, limit, (last) => ({
+      billDate: last.billDate,
+      createdAt: last.createdAt.toISOString(),
+      id: last.id,
+    }));
   });
 }
 

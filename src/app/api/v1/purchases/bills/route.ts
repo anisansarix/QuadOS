@@ -1,32 +1,37 @@
 import { NextResponse } from "next/server";
 
+import { paginationQuerySchema } from "@/lib/pagination";
 import {
   createDraftPurchaseBill,
   createPurchaseBillSchema,
-  listPurchaseBills,
+  listPurchaseBillsPaginated,
   listPurchasesQuerySchema,
 } from "@/modules/purchases";
 import { requireTenantContext } from "@/server/auth/context";
-import { getRequestId, handleApiError, parseJsonBody } from "@/server/http/api";
-import { ValidationError } from "@/server/http/errors";
+import { getRequestId, handleApiError, parseJsonBody, parseQuery } from "@/server/http/api";
+import { enforceRateLimit } from "@/server/http/rate-limit";
 
 export const dynamic = "force-dynamic";
+
+const paginatedBillsQuerySchema = listPurchasesQuerySchema.merge(paginationQuerySchema);
 
 export async function GET(request: Request) {
   const requestId = getRequestId(request);
   try {
     const ctx = await requireTenantContext({ headers: request.headers });
-    const url = new URL(request.url);
-    const parsed = listPurchasesQuerySchema.safeParse({
-      companyId: url.searchParams.get("companyId") ?? undefined,
-      status: url.searchParams.get("status") ?? undefined,
-      vendorId: url.searchParams.get("vendorId") ?? undefined,
+    enforceRateLimit(request, {
+      bucket: "read",
+      limit: 120,
+      windowMs: 60_000,
+      keySuffix: `${ctx.organizationId}:${ctx.user.id}`,
     });
-    if (!parsed.success) {
-      throw new ValidationError("Invalid query parameters", parsed.error.flatten());
-    }
-    const data = await listPurchaseBills(ctx, parsed.data);
-    return NextResponse.json({ data, requestId });
+    const query = parseQuery(request, paginatedBillsQuerySchema);
+    const page = await listPurchaseBillsPaginated(ctx, query);
+    return NextResponse.json({
+      data: page.items,
+      meta: { nextCursor: page.nextCursor, hasMore: page.hasMore, limit: page.limit },
+      requestId,
+    });
   } catch (err) {
     return handleApiError(err, requestId);
   }
@@ -36,6 +41,12 @@ export async function POST(request: Request) {
   const requestId = getRequestId(request);
   try {
     const ctx = await requireTenantContext({ headers: request.headers });
+    enforceRateLimit(request, {
+      bucket: "mutation",
+      limit: 60,
+      windowMs: 60_000,
+      keySuffix: `${ctx.organizationId}:${ctx.user.id}`,
+    });
     const input = await parseJsonBody(request, createPurchaseBillSchema);
     const data = await createDraftPurchaseBill(ctx, input, requestId);
     return NextResponse.json({ data, requestId }, { status: 201 });

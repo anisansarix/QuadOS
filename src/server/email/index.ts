@@ -29,7 +29,23 @@ export interface EmailProvider {
   sendEmail(message: EmailMessage): Promise<EmailSendResult>;
 }
 
+export function assertProductionEmailConfig(
+  rawEnv: Record<string, string | undefined> = process.env,
+): void {
+  const env = parseEnv(rawEnv);
+  if (
+    env.NODE_ENV === "production" &&
+    env.EMAIL_PROVIDER === "console" &&
+    !env.ALLOW_CONSOLE_EMAIL_IN_PROD
+  ) {
+    throw new ValidationError(
+      "CONSOLE_EMAIL_DISALLOWED_IN_PRODUCTION: EMAIL_PROVIDER=console cannot be used in production. Configure EMAIL_PROVIDER=smtp or EMAIL_PROVIDER=resend (or set ALLOW_CONSOLE_EMAIL_IN_PROD=true strictly for non-production smoke tests).",
+    );
+  }
+}
+
 export function getEmailProvider(): EmailProvider {
+  assertProductionEmailConfig(process.env);
   const env = parseEnv(process.env);
   if (env.EMAIL_PROVIDER === "smtp") {
     if (!env.SMTP_HOST || !env.SMTP_PORT) {
