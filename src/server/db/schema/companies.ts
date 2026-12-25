@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  date,
   index,
   jsonb,
   pgTable,
@@ -40,6 +41,8 @@ export const companies = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default(sql`'{}'::jsonb`),
+    booksLockedThrough: date("books_locked_through"),
+    maxFuturePostingDays: smallint("max_future_posting_days").notNull().default(30),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -53,6 +56,10 @@ export const companies = pgTable(
     check(
       "companies_rounding_mode_check",
       sql`${table.roundingMode} IN ('nearest_rupee', 'exact_paise')`,
+    ),
+    check(
+      "companies_max_future_posting_days_check",
+      sql`${table.maxFuturePostingDays} >= 0 AND ${table.maxFuturePostingDays} <= 365`,
     ),
   ],
 );

@@ -58,5 +58,43 @@ export const listOpeningVouchersQuerySchema = z.object({
   companyId: z.string().uuid(),
 });
 
+export const createManualJournalSchema = z.object({
+  companyId: z.string().uuid(),
+  branchId: z.string().uuid().nullable().optional(),
+  voucherType: z.enum(["MANUAL", "CONTRA"]).default("MANUAL"),
+  entryDate: isoDateSchema,
+  narration: z.string().trim().min(2, "Narration is required").max(500),
+  lines: z.array(openingBalanceLineSchema).min(2, "At least 2 lines are required"),
+});
+
+export const reverseJournalSchema = z.object({
+  reversalDate: isoDateSchema,
+  reason: z.string().trim().min(3, "Please provide a reason (min 3 characters)").max(400),
+});
+
+export const listJournalsQuerySchema = z.object({
+  companyId: z.string().uuid(),
+  sourceDocType: z
+    .enum([
+      "SALES_INVOICE",
+      "CREDIT_NOTE",
+      "PAYMENT_RECEIPT",
+      "PURCHASE_BILL",
+      "DEBIT_NOTE",
+      "PAYMENT_MADE",
+      "OPENING_BALANCE",
+      "MANUAL",
+      "CONTRA",
+      "REVERSAL",
+    ])
+    .optional(),
+  fromDate: isoDateSchema.optional(),
+  toDate: isoDateSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
 export type PostOpeningBalanceJournalInput = z.infer<typeof postOpeningBalanceJournalSchema>;
 export type PostOpeningStockInput = z.infer<typeof postOpeningStockSchema>;
+export type CreateManualJournalInput = z.infer<typeof createManualJournalSchema>;
+export type ReverseJournalInput = z.infer<typeof reverseJournalSchema>;
+export type ListJournalsQuery = z.infer<typeof listJournalsQuerySchema>;

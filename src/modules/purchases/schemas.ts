@@ -147,7 +147,25 @@ export const recordPaymentMadeSchema = z.object({
         amount: positiveDecimalSchema,
       }),
     )
-    .min(1),
+    .default([]),
+});
+
+export const voidPurchaseDocumentSchema = z.object({
+  voidDate: isoDateSchema,
+  reason: z.string().trim().min(3, "Please provide a reason (min 3 characters)").max(400),
+});
+
+export const applyPaymentAdvanceSchema = z.object({
+  applicationDate: isoDateSchema,
+  overrideTdsGuard: z.boolean().default(false),
+  allocations: z
+    .array(
+      z.object({
+        purchaseBillId: z.string().uuid(),
+        amount: positiveDecimalSchema,
+      }),
+    )
+    .min(1, "Select at least one purchase bill to apply the advance"),
 });
 
 export const listPurchasesQuerySchema = z.object({
@@ -167,4 +185,6 @@ export type CreateDebitNoteInput = z.infer<typeof createDebitNoteSchema>;
 export type ApplyDebitNoteInput = z.infer<typeof applyDebitNoteSchema>;
 export type RefundDebitNoteInput = z.infer<typeof refundDebitNoteSchema>;
 export type RecordPaymentMadeInput = z.infer<typeof recordPaymentMadeSchema>;
+export type VoidPurchaseDocumentInput = z.infer<typeof voidPurchaseDocumentSchema>;
+export type ApplyPaymentAdvanceInput = z.infer<typeof applyPaymentAdvanceSchema>;
 export type ListPurchasesQuery = z.infer<typeof listPurchasesQuerySchema>;

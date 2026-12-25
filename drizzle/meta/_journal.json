@@ -141,6 +141,13 @@
       "when": 1798050210000,
       "tag": "0019_invitations_and_auth_security",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798050220000,
+      "tag": "0020_reversals_journals_advances_period_locks",
+      "breakpoints": true
     }
   ]
 }

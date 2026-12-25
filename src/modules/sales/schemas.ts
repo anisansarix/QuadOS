@@ -161,7 +161,24 @@ export const recordReceiptSchema = z.object({
         amount: positiveDecimalSchema,
       }),
     )
-    .min(1),
+    .default([]),
+});
+
+export const voidDocumentSchema = z.object({
+  voidDate: isoDateSchema,
+  reason: z.string().trim().min(3, "Please provide a reason (min 3 characters)").max(400),
+});
+
+export const applyReceiptAdvanceSchema = z.object({
+  applicationDate: isoDateSchema,
+  allocations: z
+    .array(
+      z.object({
+        salesInvoiceId: z.string().uuid(),
+        amount: positiveDecimalSchema,
+      }),
+    )
+    .min(1, "Select at least one invoice to apply the advance"),
 });
 
 export const listSalesQuerySchema = z.object({
@@ -184,4 +201,6 @@ export type CreateCreditNoteInput = z.infer<typeof createCreditNoteSchema>;
 export type ApplyCreditNoteInput = z.infer<typeof applyCreditNoteSchema>;
 export type RefundCreditNoteInput = z.infer<typeof refundCreditNoteSchema>;
 export type RecordReceiptInput = z.infer<typeof recordReceiptSchema>;
+export type VoidSalesDocumentInput = z.infer<typeof voidDocumentSchema>;
+export type ApplyReceiptAdvanceInput = z.infer<typeof applyReceiptAdvanceSchema>;
 export type ListSalesQuery = z.infer<typeof listSalesQuerySchema>;

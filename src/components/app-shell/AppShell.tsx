@@ -207,6 +207,12 @@ export function AppShell({
       show: canReadAccounting,
     },
     {
+      href: "/app/accounting/journals",
+      label: "Manual Journals",
+      icon: FileText,
+      show: canReadAccounting,
+    },
+    {
       href: "/app/masters/gl-accounts",
       label: "Chart of Accounts",
       icon: BookOpen,

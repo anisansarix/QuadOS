@@ -17,12 +17,14 @@ import {
   items,
   journalEntries,
   journalLines,
+  journalReversals,
   parties,
   warehouses,
 } from "@/server/db/schema";
 import { withIdempotency } from "@/server/finance/idempotency";
 import { recordStockMovement } from "@/server/finance/inventory";
 import { resolveSystemGlAccounts } from "@/server/finance/ledger";
+import { assertPostingDateAllowed } from "@/server/finance/period-lock";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 
@@ -61,11 +63,33 @@ export async function listOpeningVouchers(ctx: TenantContext, companyId: string)
       linesByEntry.set(line.journalEntryId, bucket);
     }
 
-    return entries.map((entry) => ({
-      ...entry,
-      lineCount: linesByEntry.get(entry.id)?.length ?? 0,
-      lines: linesByEntry.get(entry.id) ?? [],
-    }));
+    const reversals = await tx
+      .select({
+        reversedJournalEntryId: journalReversals.reversedJournalEntryId,
+        reversingJournalEntryId: journalReversals.reversingJournalEntryId,
+        reversalDate: journalReversals.reversalDate,
+        reason: journalReversals.reason,
+      })
+      .from(journalReversals)
+      .where(
+        and(
+          eq(journalReversals.organizationId, ctx.organizationId),
+          inArray(journalReversals.reversedJournalEntryId, entryIds),
+        ),
+      );
+    const reversalByEntry = new Map(reversals.map((r) => [r.reversedJournalEntryId, r]));
+
+    return entries.map((entry) => {
+      const reversal = reversalByEntry.get(entry.id);
+      return {
+        ...entry,
+        lineCount: linesByEntry.get(entry.id)?.length ?? 0,
+        lines: linesByEntry.get(entry.id) ?? [],
+        isReversed: Boolean(reversal),
+        reversingJournalEntryId: reversal?.reversingJournalEntryId ?? null,
+        reversalReason: reversal?.reason ?? null,
+      };
+    });
   });
 }
 
@@ -96,6 +120,12 @@ export async function postOpeningBalanceJournal(
           )
           .limit(1);
         if (!company) throw new NotFoundError("Company not found");
+
+        await assertPostingDateAllowed(tx, {
+          organizationId: ctx.organizationId,
+          companyId: input.companyId,
+          documentDate: input.entryDate,
+        });
 
         if (input.branchId) {
           const [branch] = await tx
@@ -323,6 +353,12 @@ export async function postOpeningStock(
         if (!company.moduleFlags?.inventory) {
           throw new ConflictError("Inventory module is disabled for this company");
         }
+
+        await assertPostingDateAllowed(tx, {
+          organizationId: ctx.organizationId,
+          companyId: input.companyId,
+          documentDate: input.entryDate,
+        });
 
         if (input.branchId) {
           const [branch] = await tx

@@ -13,6 +13,7 @@ import type {
   CreateSalesInvoiceInput,
   ListSalesQuery,
   UpdateSalesInvoiceInput,
+  VoidSalesDocumentInput,
 } from "@/modules/sales/schemas";
 import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
@@ -21,20 +22,26 @@ import { withTenantTx } from "@/server/db";
 import {
   branches,
   companies,
+  creditNotes,
+  gstEinvoiceRecords,
+  gstEwayBills,
   parties,
   salesInvoiceLines,
   salesInvoices,
+  stockLedgerEntries,
   warehouses,
 } from "@/server/db/schema";
 import { withIdempotency } from "@/server/finance/idempotency";
 import { recordStockMovement } from "@/server/finance/inventory";
 import {
   postJournalEntry,
+  postReversingJournalForEntry,
   resolveSystemGlAccounts,
   type JournalLineInput,
 } from "@/server/finance/ledger";
+import { assertPostingDateAllowed } from "@/server/finance/period-lock";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
-import { ConflictError, NotFoundError } from "@/server/http/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 
 export async function listInvoices(ctx: TenantContext, query: ListSalesQuery = {}) {
   authorize(ctx, "sales:read");
@@ -446,6 +453,12 @@ export async function postSalesInvoice(
           })),
         });
 
+        await assertPostingDateAllowed(tx, {
+          organizationId: ctx.organizationId,
+          companyId: invoice.companyId,
+          documentDate: invoice.invoiceDate,
+        });
+
         const seq = await allocateDocumentNumber(tx, {
           organizationId: ctx.organizationId,
           companyId: invoice.companyId,
@@ -700,6 +713,194 @@ export async function postSalesInvoice(
             journalEntryId: journal.journalEntryId,
             grandTotal: posted!.grandTotal,
             status: posted!.status,
+          },
+        };
+      },
+    }),
+  );
+}
+
+export async function voidSalesInvoice(
+  ctx: TenantContext,
+  invoiceId: string,
+  input: VoidSalesDocumentInput,
+  idempotencyKey: string,
+  requestId?: string,
+) {
+  authorize(ctx, "sales:post");
+
+  return withTenantTx(ctx.organizationId, async (tx) =>
+    withIdempotency(tx, {
+      organizationId: ctx.organizationId,
+      operation: "sales_invoice.void",
+      idempotencyKey,
+      payload: { invoiceId, ...input },
+      responseStatus: 200,
+      execute: async () => {
+        const [invoice] = await tx
+          .select()
+          .from(salesInvoices)
+          .where(
+            and(
+              eq(salesInvoices.organizationId, ctx.organizationId),
+              eq(salesInvoices.id, invoiceId),
+            ),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!invoice) throw new NotFoundError("Sales invoice not found");
+        if (invoice.status !== "POSTED") {
+          throw new ConflictError("Only POSTED sales invoices can be voided");
+        }
+        if (input.voidDate < invoice.invoiceDate) {
+          throw new ValidationError(
+            `Void date (${input.voidDate}) cannot be earlier than invoice date (${invoice.invoiceDate})`,
+          );
+        }
+        if (toDecimal(invoice.paidAmount).gt(0) || toDecimal(invoice.creditedAmount).gt(0)) {
+          throw new ConflictError(
+            "INVOICE_HAS_SETTLEMENTS: Void receipts or reverse credit notes before voiding this invoice",
+          );
+        }
+
+        const [linkedCn] = await tx
+          .select({ id: creditNotes.id })
+          .from(creditNotes)
+          .where(
+            and(
+              eq(creditNotes.organizationId, ctx.organizationId),
+              eq(creditNotes.salesInvoiceId, invoice.id),
+            ),
+          )
+          .limit(1);
+        if (linkedCn) {
+          throw new ConflictError(
+            "INVOICE_HAS_CREDIT_NOTES: Cannot void an invoice that has linked credit notes",
+          );
+        }
+
+        const [activeIrn] = await tx
+          .select({ id: gstEinvoiceRecords.id })
+          .from(gstEinvoiceRecords)
+          .where(
+            and(
+              eq(gstEinvoiceRecords.organizationId, ctx.organizationId),
+              eq(gstEinvoiceRecords.documentType, "SALES_INVOICE"),
+              eq(gstEinvoiceRecords.documentId, invoice.id),
+              eq(gstEinvoiceRecords.status, "GENERATED"),
+            ),
+          )
+          .limit(1);
+        if (activeIrn) {
+          throw new ConflictError(
+            "INVOICE_HAS_ACTIVE_IRN: Cancel the E-Invoice IRN before voiding this invoice",
+          );
+        }
+
+        const [activeEwb] = await tx
+          .select({ id: gstEwayBills.id })
+          .from(gstEwayBills)
+          .where(
+            and(
+              eq(gstEwayBills.organizationId, ctx.organizationId),
+              eq(gstEwayBills.documentType, "SALES_INVOICE"),
+              eq(gstEwayBills.documentId, invoice.id),
+              eq(gstEwayBills.status, "GENERATED"),
+            ),
+          )
+          .limit(1);
+        if (activeEwb) {
+          throw new ConflictError(
+            "INVOICE_HAS_ACTIVE_EWAY_BILL: Cancel the E-Way Bill before voiding this invoice",
+          );
+        }
+
+        if (!invoice.journalEntryId) {
+          throw new ConflictError("Posted sales invoice is missing its journal entry reference");
+        }
+
+        // Reverse stock-out movements for inventory-tracked lines.
+        const stockOuts = await tx
+          .select()
+          .from(stockLedgerEntries)
+          .where(
+            and(
+              eq(stockLedgerEntries.organizationId, ctx.organizationId),
+              eq(stockLedgerEntries.sourceDocType, "SALES_INVOICE"),
+              eq(stockLedgerEntries.sourceDocId, invoice.id),
+            ),
+          );
+        for (const row of stockOuts) {
+          await recordStockMovement(tx, {
+            organizationId: ctx.organizationId,
+            companyId: invoice.companyId,
+            warehouseId: row.warehouseId,
+            itemId: row.itemId,
+            movementDate: input.voidDate,
+            sourceDocType: "REVERSAL",
+            sourceDocId: invoice.id,
+            sourceLineId: row.id,
+            qtyDelta: toDecimal(row.qtyDelta).negated(),
+            unitCost: toDecimal(row.unitCost),
+            createdByUserId: ctx.user.id,
+          });
+        }
+
+        const reversal = await postReversingJournalForEntry(tx, {
+          organizationId: ctx.organizationId,
+          companyId: invoice.companyId,
+          branchId: invoice.branchId,
+          originalJournalEntryId: invoice.journalEntryId,
+          reversalDate: input.voidDate,
+          reason: input.reason,
+          sourceDocId: invoice.id,
+          createdByUserId: ctx.user.id,
+        });
+
+        const [voided] = await tx
+          .update(salesInvoices)
+          .set({
+            status: "VOIDED",
+            balanceDue: "0.0000",
+            voidedAt: sql`NOW()`,
+            voidedByUserId: ctx.user.id,
+            voidReason: input.reason,
+            reversalJournalEntryId: reversal.journalEntryId,
+            updatedAt: sql`NOW()`,
+          })
+          .where(
+            and(
+              eq(salesInvoices.organizationId, ctx.organizationId),
+              eq(salesInvoices.id, invoice.id),
+            ),
+          )
+          .returning();
+
+        await recordAuditLog(tx, {
+          organizationId: ctx.organizationId,
+          actorUserId: ctx.user.id,
+          action: "sales_invoice.voided",
+          entityType: "sales_invoice",
+          entityId: invoice.id,
+          requestId,
+          metadata: {
+            invoiceNumber: invoice.invoiceNumber,
+            reversalJournalEntryId: reversal.journalEntryId,
+            reversalEntryNumber: reversal.entryNumber,
+            voidDate: input.voidDate,
+            reason: input.reason,
+          },
+        });
+
+        return {
+          resourceId: invoice.id,
+          result: {
+            invoiceId: voided!.id,
+            invoiceNumber: voided!.invoiceNumber,
+            status: voided!.status,
+            reversalJournalEntryId: reversal.journalEntryId,
+            reversalEntryNumber: reversal.entryNumber,
           },
         };
       },

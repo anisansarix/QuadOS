@@ -5,14 +5,18 @@ import {
   mergeCompanyPdfSettings,
   type CompanyPdfSettings,
 } from "@/lib/pdf-settings";
-import type { CreateCompanyInput, UpdateCompanyInput } from "@/modules/platform/schemas";
+import type {
+  CreateCompanyInput,
+  UpdateCompanyInput,
+  UpdateCompanyPeriodLockInput,
+} from "@/modules/platform/schemas";
 import { recordAuditLog } from "@/server/audit";
 import { seedCompanyDefaults } from "@/server/finance/seed";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
 import { companies } from "@/server/db/schema";
-import { NotFoundError } from "@/server/http/errors";
+import { ForbiddenError, NotFoundError } from "@/server/http/errors";
 
 export async function listCompanies(ctx: TenantContext) {
   authorize(ctx, "company:read");
@@ -81,6 +85,58 @@ export async function createCompany(
     });
 
     return created!;
+  });
+}
+
+export async function updateCompanyPeriodLock(
+  ctx: TenantContext,
+  companyId: string,
+  input: UpdateCompanyPeriodLockInput,
+  requestId?: string,
+) {
+  authorize(ctx, "accounting:post");
+  if (ctx.role.slug !== "owner" && ctx.role.slug !== "admin") {
+    throw new ForbiddenError("Only an organization owner or admin can update period locks");
+  }
+
+  return withTenantTx(ctx.organizationId, async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(companies)
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new NotFoundError("Company not found");
+    }
+
+    const nextMaxFuture = input.maxFuturePostingDays ?? existing.maxFuturePostingDays;
+    const [updated] = await tx
+      .update(companies)
+      .set({
+        booksLockedThrough: input.booksLockedThrough,
+        maxFuturePostingDays: nextMaxFuture,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(companies.organizationId, ctx.organizationId), eq(companies.id, companyId)))
+      .returning();
+
+    await recordAuditLog(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.user.id,
+      action: "company.period_lock_updated",
+      entityType: "company",
+      entityId: companyId,
+      requestId,
+      metadata: {
+        previousLockedThrough: existing.booksLockedThrough,
+        nextLockedThrough: input.booksLockedThrough,
+        maxFuturePostingDays: nextMaxFuture,
+        reason: input.reason,
+      },
+    });
+
+    return updated!;
   });
 }
 

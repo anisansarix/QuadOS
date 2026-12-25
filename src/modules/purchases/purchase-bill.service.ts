@@ -13,6 +13,7 @@ import type {
   CreatePurchaseBillInput,
   ListPurchasesQuery,
   UpdatePurchaseBillInput,
+  VoidPurchaseDocumentInput,
 } from "@/modules/purchases/schemas";
 import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
@@ -21,15 +22,18 @@ import { withTenantTx } from "@/server/db";
 import {
   branches,
   companies,
+  debitNotes,
   parties,
   purchaseBillLines,
   purchaseBills,
+  stockLedgerEntries,
   warehouses,
 } from "@/server/db/schema";
 import { withIdempotency } from "@/server/finance/idempotency";
 import { recordStockMovement } from "@/server/finance/inventory";
 import {
   postJournalEntry,
+  postReversingJournalForEntry,
   resolveSystemGlAccounts,
   type JournalLineInput,
 } from "@/server/finance/ledger";
@@ -859,6 +863,156 @@ export async function postPurchaseBill(
           }
           throw err;
         }
+      },
+    }),
+  );
+}
+
+export async function voidPurchaseBill(
+  ctx: TenantContext,
+  billId: string,
+  input: VoidPurchaseDocumentInput,
+  idempotencyKey: string,
+  requestId?: string,
+) {
+  authorize(ctx, "purchase:post");
+
+  return withTenantTx(ctx.organizationId, async (tx) =>
+    withIdempotency(tx, {
+      organizationId: ctx.organizationId,
+      operation: "purchase_bill.void",
+      idempotencyKey,
+      payload: { billId, ...input },
+      responseStatus: 200,
+      execute: async () => {
+        const [bill] = await tx
+          .select()
+          .from(purchaseBills)
+          .where(
+            and(eq(purchaseBills.organizationId, ctx.organizationId), eq(purchaseBills.id, billId)),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!bill) throw new NotFoundError("Purchase bill not found");
+        if (bill.status !== "POSTED") {
+          throw new ConflictError("Only POSTED purchase bills can be voided");
+        }
+        if (input.voidDate < bill.billDate) {
+          throw new ValidationError(
+            `Void date (${input.voidDate}) cannot be earlier than bill date (${bill.billDate})`,
+          );
+        }
+        if (toDecimal(bill.paidAmount).gt(0) || toDecimal(bill.debitedAmount).gt(0)) {
+          throw new ConflictError(
+            "BILL_HAS_SETTLEMENTS: Void payments or reverse debit notes before voiding this bill",
+          );
+        }
+
+        const [linkedDn] = await tx
+          .select({ id: debitNotes.id })
+          .from(debitNotes)
+          .where(
+            and(
+              eq(debitNotes.organizationId, ctx.organizationId),
+              eq(debitNotes.purchaseBillId, bill.id),
+            ),
+          )
+          .limit(1);
+        if (linkedDn) {
+          throw new ConflictError(
+            "BILL_HAS_DEBIT_NOTES: Cannot void a purchase bill that has linked debit notes",
+          );
+        }
+
+        if (!bill.journalEntryId) {
+          throw new ConflictError("Posted purchase bill is missing its journal entry reference");
+        }
+
+        // Reverse stock-in movements (blocks if stock was already consumed/sold).
+        const stockIns = await tx
+          .select()
+          .from(stockLedgerEntries)
+          .where(
+            and(
+              eq(stockLedgerEntries.organizationId, ctx.organizationId),
+              eq(stockLedgerEntries.sourceDocType, "PURCHASE_BILL"),
+              eq(stockLedgerEntries.sourceDocId, bill.id),
+            ),
+          );
+        for (const row of stockIns) {
+          await recordStockMovement(tx, {
+            organizationId: ctx.organizationId,
+            companyId: bill.companyId,
+            warehouseId: row.warehouseId,
+            itemId: row.itemId,
+            movementDate: input.voidDate,
+            sourceDocType: "REVERSAL",
+            sourceDocId: bill.id,
+            sourceLineId: row.id,
+            qtyDelta: toDecimal(row.qtyDelta).negated(),
+            unitCost: toDecimal(row.unitCost),
+            allowNegativeStock: false,
+            createdByUserId: ctx.user.id,
+          });
+        }
+
+        const reversal = await postReversingJournalForEntry(tx, {
+          organizationId: ctx.organizationId,
+          companyId: bill.companyId,
+          branchId: bill.branchId,
+          originalJournalEntryId: bill.journalEntryId,
+          reversalDate: input.voidDate,
+          reason: input.reason,
+          sourceDocId: bill.id,
+          createdByUserId: ctx.user.id,
+        });
+
+        const [voided] = await tx
+          .update(purchaseBills)
+          .set({
+            status: "VOIDED",
+            balanceDue: "0.0000",
+            voidedAt: sql`NOW()`,
+            voidedByUserId: ctx.user.id,
+            voidReason: input.reason,
+            reversalJournalEntryId: reversal.journalEntryId,
+            updatedAt: sql`NOW()`,
+          })
+          .where(
+            and(
+              eq(purchaseBills.organizationId, ctx.organizationId),
+              eq(purchaseBills.id, bill.id),
+            ),
+          )
+          .returning();
+
+        await recordAuditLog(tx, {
+          organizationId: ctx.organizationId,
+          actorUserId: ctx.user.id,
+          action: "purchase_bill.voided",
+          entityType: "purchase_bill",
+          entityId: bill.id,
+          requestId,
+          metadata: {
+            billNumber: bill.billNumber,
+            reversalJournalEntryId: reversal.journalEntryId,
+            reversalEntryNumber: reversal.entryNumber,
+            voidDate: input.voidDate,
+            reason: input.reason,
+          },
+        });
+
+        return {
+          resourceId: bill.id,
+          result: {
+            billId: voided!.id,
+            billNumber: voided!.billNumber,
+            status: voided!.status,
+            reversalJournalEntryId: reversal.journalEntryId,
+            reversalEntryNumber: reversal.entryNumber,
+          },
+        };
       },
     }),
   );

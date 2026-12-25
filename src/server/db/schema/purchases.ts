@@ -218,6 +218,12 @@ export const purchaseBills = pgTable(
     postedByUserId: uuid("posted_by_user_id").references(() => authUsers.id, {
       onDelete: "set null",
     }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedByUserId: uuid("voided_by_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    voidReason: text("void_reason"),
+    reversalJournalEntryId: uuid("reversal_journal_entry_id"),
     notes: text("notes"),
     terms: text("terms"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -263,12 +269,17 @@ export const purchaseBills = pgTable(
       columns: [table.organizationId, table.journalEntryId],
       foreignColumns: [journalEntries.organizationId, journalEntries.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "purchase_bills_org_reversal_journal_fk",
+      columns: [table.organizationId, table.reversalJournalEntryId],
+      foreignColumns: [journalEntries.organizationId, journalEntries.id],
+    }).onDelete("restrict"),
     index("purchase_bills_org_company_date_idx").on(
       table.organizationId,
       table.companyId,
       table.billDate,
     ),
-    check("purchase_bills_status_check", sql`${table.status} IN ('DRAFT', 'POSTED')`),
+    check("purchase_bills_status_check", sql`${table.status} IN ('DRAFT', 'POSTED', 'VOIDED')`),
     check(
       "purchase_bills_payment_status_check",
       sql`${table.paymentStatus} IN ('UNPAID', 'PARTIALLY_PAID', 'PAID')`,

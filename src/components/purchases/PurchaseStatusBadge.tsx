@@ -4,7 +4,7 @@ export function PurchaseStatusBadge({ status }: { status: string }) {
   const variant =
     status === "POSTED" || status === "PAID" || status === "CONFIRMED" || status === "BILLED"
       ? "success"
-      : status === "CANCELLED"
+      : status === "CANCELLED" || status === "VOIDED"
         ? "destructive"
         : status === "PARTIALLY_PAID"
           ? "warning"

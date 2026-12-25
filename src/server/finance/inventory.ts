@@ -7,7 +7,13 @@ import type { TenantTransaction } from "@/server/db/tenant";
 import { ConflictError, ValidationError } from "@/server/http/errors";
 
 export type StockSourceDocType =
-  "SALES_INVOICE" | "CREDIT_NOTE" | "PURCHASE_BILL" | "DEBIT_NOTE" | "OPENING_STOCK" | "ADJUSTMENT";
+  | "SALES_INVOICE"
+  | "CREDIT_NOTE"
+  | "PURCHASE_BILL"
+  | "DEBIT_NOTE"
+  | "OPENING_STOCK"
+  | "ADJUSTMENT"
+  | "REVERSAL";
 
 export interface StockMovementInput {
   organizationId: string;

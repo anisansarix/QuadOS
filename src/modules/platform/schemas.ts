@@ -212,6 +212,16 @@ export const acceptInvitationRegisterSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
 });
 
+export const updateCompanyPeriodLockSchema = z.object({
+  booksLockedThrough: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+    .nullable(),
+  maxFuturePostingDays: z.coerce.number().int().min(0).max(365).optional(),
+  reason: z.string().trim().min(3, "Please provide a reason (min 3 characters)").max(300),
+});
+
+export type UpdateCompanyPeriodLockInput = z.infer<typeof updateCompanyPeriodLockSchema>;
 export type OnboardOrganizationInput = z.infer<typeof onboardOrganizationSchema>;
 export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;

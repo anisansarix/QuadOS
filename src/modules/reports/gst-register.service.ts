@@ -450,6 +450,7 @@ export async function getGstPurchaseRegister(
         and(
           eq(payments.organizationId, ctx.organizationId),
           eq(payments.companyId, query.companyId),
+          eq(payments.status, "POSTED"),
           gte(payments.paymentDate, query.fromDate),
           lte(payments.paymentDate, query.toDate),
         ),

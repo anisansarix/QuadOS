@@ -35,6 +35,7 @@ import {
   resolveSystemGlAccounts,
   type JournalLineInput,
 } from "@/server/finance/ledger";
+import { assertPostingDateAllowed } from "@/server/finance/period-lock";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
 
@@ -950,6 +951,12 @@ export async function applyDebitNoteToBill(
         if (input.applicationDate < targetBill.billDate) {
           throw new ValidationError("Application date cannot be earlier than the target bill date");
         }
+
+        await assertPostingDateAllowed(tx, {
+          organizationId: ctx.organizationId,
+          companyId: note.companyId,
+          documentDate: input.applicationDate,
+        });
 
         const targetBalance = toDecimal(targetBill.balanceDue);
         if (amount.gt(targetBalance)) {

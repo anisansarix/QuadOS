@@ -37,6 +37,7 @@ import {
   resolveSystemGlAccounts,
   type JournalLineInput,
 } from "@/server/finance/ledger";
+import { assertPostingDateAllowed } from "@/server/finance/period-lock";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
 import type { TenantTransaction } from "@/server/db/tenant";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
@@ -965,6 +966,12 @@ export async function applyCreditNoteToInvoice(
             "Application date cannot be earlier than the target invoice date",
           );
         }
+
+        await assertPostingDateAllowed(tx, {
+          organizationId: ctx.organizationId,
+          companyId: note.companyId,
+          documentDate: input.applicationDate,
+        });
 
         const targetBalance = toDecimal(targetInvoice.balanceDue);
         if (amount.gt(targetBalance)) {

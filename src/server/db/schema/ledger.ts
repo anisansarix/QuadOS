@@ -29,6 +29,8 @@ export const JOURNAL_SOURCE_DOC_TYPES = [
   "PAYMENT_MADE",
   "OPENING_BALANCE",
   "MANUAL",
+  "CONTRA",
+  "REVERSAL",
 ] as const;
 
 export type JournalSourceDocType = (typeof JOURNAL_SOURCE_DOC_TYPES)[number];
@@ -86,7 +88,7 @@ export const journalEntries = pgTable(
     ),
     check(
       "journal_entries_source_doc_type_check",
-      sql`${table.sourceDocType} IN ('SALES_INVOICE', 'CREDIT_NOTE', 'PAYMENT_RECEIPT', 'PURCHASE_BILL', 'DEBIT_NOTE', 'PAYMENT_MADE', 'OPENING_BALANCE', 'MANUAL')`,
+      sql`${table.sourceDocType} IN ('SALES_INVOICE', 'CREDIT_NOTE', 'PAYMENT_RECEIPT', 'PURCHASE_BILL', 'DEBIT_NOTE', 'PAYMENT_MADE', 'OPENING_BALANCE', 'MANUAL', 'CONTRA', 'REVERSAL')`,
     ),
   ],
 );
@@ -237,7 +239,7 @@ export const stockLedgerEntries = pgTable(
     check("stock_ledger_unit_cost_check", sql`${table.unitCost} >= 0`),
     check(
       "stock_ledger_source_doc_type_check",
-      sql`${table.sourceDocType} IN ('SALES_INVOICE', 'CREDIT_NOTE', 'PURCHASE_BILL', 'DEBIT_NOTE', 'OPENING_STOCK', 'ADJUSTMENT')`,
+      sql`${table.sourceDocType} IN ('SALES_INVOICE', 'CREDIT_NOTE', 'PURCHASE_BILL', 'DEBIT_NOTE', 'OPENING_STOCK', 'ADJUSTMENT', 'REVERSAL')`,
     ),
   ],
 );
@@ -266,8 +268,21 @@ export const payments = pgTable(
     tdsAmount: numeric("tds_amount", { precision: 18, scale: 4 }).notNull().default("0.0000"),
     tdsSection: text("tds_section"),
     grossAmount: numeric("gross_amount", { precision: 18, scale: 4 }).notNull(),
+    status: text("status").notNull().default("POSTED"),
+    allocatedAmount: numeric("allocated_amount", { precision: 18, scale: 4 })
+      .notNull()
+      .default("0.0000"),
+    unallocatedAmount: numeric("unallocated_amount", { precision: 18, scale: 4 })
+      .notNull()
+      .default("0.0000"),
     notes: text("notes"),
     journalEntryId: uuid("journal_entry_id"),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedByUserId: uuid("voided_by_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    voidReason: text("void_reason"),
+    reversalJournalEntryId: uuid("reversal_journal_entry_id"),
     createdByUserId: uuid("created_by_user_id").references(() => authUsers.id, {
       onDelete: "set null",
     }),
@@ -305,6 +320,11 @@ export const payments = pgTable(
       columns: [table.organizationId, table.journalEntryId],
       foreignColumns: [journalEntries.organizationId, journalEntries.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "payments_org_reversal_journal_fk",
+      columns: [table.organizationId, table.reversalJournalEntryId],
+      foreignColumns: [journalEntries.organizationId, journalEntries.id],
+    }).onDelete("restrict"),
     index("payments_org_company_date_idx").on(
       table.organizationId,
       table.companyId,
@@ -315,9 +335,14 @@ export const payments = pgTable(
       "payments_mode_check",
       sql`${table.paymentMode} IN ('BANK_TRANSFER', 'UPI', 'CHEQUE', 'CASH', 'CARD', 'OTHER')`,
     ),
+    check("payments_status_check", sql`${table.status} IN ('POSTED', 'VOIDED')`),
     check(
       "payments_amounts_check",
       sql`${table.netAmount} >= 0 AND ${table.tdsAmount} >= 0 AND ${table.grossAmount} > 0 AND ${table.grossAmount} = ${table.netAmount} + ${table.tdsAmount}`,
+    ),
+    check(
+      "payments_allocation_balance_check",
+      sql`${table.allocatedAmount} >= 0 AND ${table.unallocatedAmount} >= 0 AND ((${table.status} = 'VOIDED' AND ${table.allocatedAmount} = 0 AND ${table.unallocatedAmount} = 0) OR (${table.status} = 'POSTED' AND ${table.allocatedAmount} + ${table.unallocatedAmount} = ${table.grossAmount}))`,
     ),
   ],
 );
@@ -363,8 +388,65 @@ export const paymentAllocations = pgTable(
   ],
 );
 
+/** Append-only reversal linkage table (UPDATE/DELETE revoked from quados_app). */
+export const journalReversals = pgTable(
+  "journal_reversals",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    companyId: uuid("company_id").notNull(),
+    reversedJournalEntryId: uuid("reversed_journal_entry_id").notNull(),
+    reversingJournalEntryId: uuid("reversing_journal_entry_id").notNull(),
+    reversalDate: date("reversal_date").notNull(),
+    reason: text("reason").notNull(),
+    reversedByUserId: uuid("reversed_by_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("journal_reversals_org_reversed_unique").on(
+      table.organizationId,
+      table.reversedJournalEntryId,
+    ),
+    unique("journal_reversals_org_reversing_unique").on(
+      table.organizationId,
+      table.reversingJournalEntryId,
+    ),
+    foreignKey({
+      name: "journal_reversals_org_company_fk",
+      columns: [table.organizationId, table.companyId],
+      foreignColumns: [companies.organizationId, companies.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "journal_reversals_org_reversed_fk",
+      columns: [table.organizationId, table.reversedJournalEntryId],
+      foreignColumns: [journalEntries.organizationId, journalEntries.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "journal_reversals_org_reversing_fk",
+      columns: [table.organizationId, table.reversingJournalEntryId],
+      foreignColumns: [journalEntries.organizationId, journalEntries.id],
+    }).onDelete("restrict"),
+    index("journal_reversals_org_company_idx").on(
+      table.organizationId,
+      table.companyId,
+      table.reversalDate,
+    ),
+    check(
+      "journal_reversals_not_self_check",
+      sql`${table.reversedJournalEntryId} <> ${table.reversingJournalEntryId}`,
+    ),
+  ],
+);
+
 export type JournalEntry = typeof journalEntries.$inferSelect;
 export type JournalLine = typeof journalLines.$inferSelect;
+export type JournalReversal = typeof journalReversals.$inferSelect;
 export type StockBalance = typeof stockBalances.$inferSelect;
 export type StockLedgerEntry = typeof stockLedgerEntries.$inferSelect;
 export type Payment = typeof payments.$inferSelect;

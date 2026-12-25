@@ -9,7 +9,10 @@ export function SalesStatusBadge({ status }: { status: string }) {
     status === "CONVERTED" ||
     status === "INVOICED"
       ? "success"
-      : status === "REJECTED" || status === "CANCELLED" || status === "EXPIRED"
+      : status === "REJECTED" ||
+          status === "CANCELLED" ||
+          status === "EXPIRED" ||
+          status === "VOIDED"
         ? "destructive"
         : status === "PARTIALLY_PAID" || status === "SENT"
           ? "warning"
