@@ -196,8 +196,58 @@ export const auditLogs = pgTable(
   ],
 );
 
+export const organizationInvitations = pgTable(
+  "organization_invitations",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    email: text("email").notNull(),
+    roleId: uuid("role_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    status: text("status").notNull().default("PENDING"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    invitedByUserId: uuid("invited_by_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    acceptedByUserId: uuid("accepted_by_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    revokedByUserId: uuid("revoked_by_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "organization_invitations_org_role_fk",
+      columns: [table.organizationId, table.roleId],
+      foreignColumns: [roles.organizationId, roles.id],
+    }).onDelete("restrict"),
+    uniqueIndex("org_invitations_pending_email_unique_idx")
+      .on(table.organizationId, sql`lower(${table.email})`)
+      .where(sql`${table.status} = 'PENDING'`),
+    index("org_invitations_org_status_created_idx").on(
+      table.organizationId,
+      table.status,
+      table.createdAt,
+    ),
+    check(
+      "organization_invitations_status_check",
+      sql`${table.status} IN ('PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED')`,
+    ),
+  ],
+);
+
 export type Branch = typeof branches.$inferSelect;
 export type Warehouse = typeof warehouses.$inferSelect;
 export type Role = typeof roles.$inferSelect;
 export type OrganizationMembership = typeof organizationMemberships.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
+export type OrganizationInvitation = typeof organizationInvitations.$inferSelect;

@@ -23,6 +23,7 @@ import {
   Plus,
   ReceiptIndianRupee,
   Scale,
+  ShieldCheck,
   ShoppingBag,
   UserSquare2,
   Users,
@@ -47,7 +48,7 @@ export interface AppShellOrg {
 
 export interface AppShellProps {
   children: ReactNode;
-  user: { name: string; email: string };
+  user: { name: string; email: string; emailVerified?: boolean };
   roleName: string;
   activeOrganizationId: string;
   organizations: AppShellOrg[];
@@ -236,6 +237,7 @@ export function AppShell({
       show: canReadCompany,
     },
     { href: "/app/settings/members", label: "Team & Roles", icon: Users, show: canReadMembers },
+    { href: "/app/settings/security", label: "Security & 2FA", icon: ShieldCheck, show: true },
     {
       href: "/app/settings/audit-logs",
       label: "Audit Log",
@@ -631,6 +633,17 @@ export function AppShell({
           tabIndex={-1}
           className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8"
         >
+          {user.emailVerified === false ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--q-radius)] border border-[var(--q-border)] bg-[var(--q-surface-muted)] px-3 py-2 text-xs text-[var(--q-ink-muted)]">
+              <span>Your email address ({user.email}) is not yet verified.</span>
+              <Link
+                href="/app/settings/security"
+                className="font-semibold text-[var(--q-accent)] hover:underline"
+              >
+                Verify in Security &amp; 2FA
+              </Link>
+            </div>
+          ) : null}
           {children}
         </main>
       </div>

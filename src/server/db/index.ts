@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { env } from "@/lib/env";
 import * as schema from "@/server/db/schema";
 import {
+  createInvitationTokenTxRunner,
   createTenantTxRunner,
   createUserContextTxRunner,
   type AppDatabase,
@@ -52,6 +53,9 @@ export const withTenantTx = createTenantTxRunner(lazyDbProxy);
 
 /** Pre-tenant user-context runner strictly for listing a user's memberships/organizations. */
 export const withUserContextTx = createUserContextTxRunner(lazyDbProxy);
+
+/** Pre-tenant token-hash-scoped runner strictly for previewing/resolving a single invitation. */
+export const withInvitationTokenTx = createInvitationTokenTxRunner(lazyDbProxy);
 
 export async function closeDbPool(): Promise<void> {
   if (poolInstance) {

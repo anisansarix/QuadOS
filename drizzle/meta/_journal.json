@@ -134,6 +134,13 @@
       "when": 1798050200000,
       "tag": "0018_gst_2_0_slabs_and_itc_eligibility",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798050210000,
+      "tag": "0019_invitations_and_auth_security",
+      "breakpoints": true
     }
   ]
 }

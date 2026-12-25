@@ -44,7 +44,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <AppShell
-      user={{ name: ctx.user.name, email: ctx.user.email }}
+      user={{
+        name: ctx.user.name,
+        email: ctx.user.email,
+        emailVerified: session.user.emailVerified,
+      }}
       roleName={ctx.role.name}
       activeOrganizationId={ctx.organizationId}
       organizations={organizations}

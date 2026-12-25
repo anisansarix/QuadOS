@@ -39,6 +39,8 @@ const envSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   BETTER_AUTH_URL: optionalUrl(),
   TRUSTED_ORIGINS: optionalNonEmpty(),
+  AUTH_ALLOW_PUBLIC_SIGNUP: defaultedBool("true"),
+  AUTH_REQUIRE_EMAIL_VERIFICATION: defaultedBool("false"),
   STORAGE_PROVIDER: emptyToUndefined(z.enum(["local", "s3"]).default("local")),
   STORAGE_LOCAL_DIR: emptyToUndefined(z.string().min(1).default(".quados-storage")),
   S3_BUCKET: optionalNonEmpty(),

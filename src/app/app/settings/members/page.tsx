@@ -1,6 +1,6 @@
 import { MembersClient } from "@/app/app/settings/members/MembersClient";
 import { Alert } from "@/components/ui/alert";
-import { listMembersAndRoles } from "@/modules/platform";
+import { listMembersAndRoles, listOrganizationInvitations } from "@/modules/platform";
 import { requireTenantContext } from "@/server/auth/context";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,10 @@ export default async function MembersPage() {
     );
   }
 
-  const data = await listMembersAndRoles(ctx);
+  const [data, invitations] = await Promise.all([
+    listMembersAndRoles(ctx),
+    listOrganizationInvitations(ctx),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -24,12 +27,22 @@ export default async function MembersPage() {
           Team &amp; Roles
         </h1>
         <p className="text-sm text-[var(--q-ink-muted)]">
-          Manage member access and role-based permissions for this workspace.
+          Manage member access, pending invitations, and role-based permissions for this workspace.
         </p>
       </div>
       <MembersClient
         members={data.members}
         roles={data.roles}
+        invitations={invitations.map((inv) => ({
+          id: inv.id,
+          email: inv.email,
+          roleName: inv.roleName,
+          roleSlug: inv.roleSlug,
+          status: inv.status,
+          expiresAt: inv.expiresAt.toISOString(),
+          createdAt: inv.createdAt.toISOString(),
+        }))}
+        currentUserRoleSlug={ctx.role.slug}
         canManage={ctx.permissions.includes("member:manage")}
       />
     </div>

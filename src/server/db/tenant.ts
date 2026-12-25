@@ -5,6 +5,7 @@ import { z } from "zod";
 import type * as schema from "@/server/db/schema";
 
 const uuidSchema = z.string().uuid();
+const sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/, "Invalid token hash format");
 
 export type AppDatabase = NodePgDatabase<typeof schema>;
 export type TenantTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
@@ -58,6 +59,25 @@ export function createUserContextTxRunner(dbInstance: AppDatabase) {
 
     return dbInstance.transaction(async (tx) => {
       await tx.execute(sql`SELECT set_config('app.current_user_id', ${parsedUser.data}, true)`);
+      return fn(tx);
+    });
+  };
+}
+
+export function createInvitationTokenTxRunner(dbInstance: AppDatabase) {
+  return async function withInvitationTokenTx<T>(
+    tokenHash: string,
+    fn: (tx: TenantTransaction) => Promise<T>,
+  ): Promise<T> {
+    const parsedHash = sha256HexSchema.safeParse(tokenHash);
+    if (!parsedHash.success) {
+      throw new Error("Invalid invitation token hash: must be a 64-char hex SHA-256 digest");
+    }
+
+    return dbInstance.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT set_config('app.current_invitation_token_hash', ${parsedHash.data}, true)`,
+      );
       return fn(tx);
     });
   };

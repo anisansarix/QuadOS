@@ -196,6 +196,22 @@ export const auditLogQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
+export const createInvitationSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Please enter a valid email address").max(254),
+  roleId: uuidSchema,
+  expiresInDays: z.coerce.number().int().min(1).max(30).default(7),
+});
+
+export const acceptInvitationExistingSchema = z.object({
+  token: z.string().trim().min(20).max(200),
+});
+
+export const acceptInvitationRegisterSchema = z.object({
+  token: z.string().trim().min(20).max(200),
+  name: z.string().trim().min(2, "Full name is required").max(120),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+});
+
 export type OnboardOrganizationInput = z.infer<typeof onboardOrganizationSchema>;
 export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
@@ -204,3 +220,4 @@ export type UpdateBranchInput = z.infer<typeof updateBranchSchema>;
 export type CreateWarehouseInput = z.infer<typeof createWarehouseSchema>;
 export type UpdateWarehouseInput = z.infer<typeof updateWarehouseSchema>;
 export type AuditLogQuery = z.infer<typeof auditLogQuerySchema>;
+export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;

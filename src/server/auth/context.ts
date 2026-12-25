@@ -10,6 +10,8 @@ export interface ServerSessionUser {
   id: string;
   email: string;
   name: string;
+  emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 export interface ServerSession {
@@ -40,12 +42,22 @@ export async function getServerSession(requestHeaders?: Headers): Promise<Server
   const activeOrganizationId =
     (session.session as { activeOrganizationId?: string | null }).activeOrganizationId ?? null;
 
+  const userRecord = session.user as {
+    id: string;
+    email: string;
+    name: string;
+    emailVerified?: boolean;
+    twoFactorEnabled?: boolean | null;
+  };
+
   return {
     sessionId: session.session.id,
     user: {
-      id: session.user.id,
-      email: session.user.email,
-      name: session.user.name,
+      id: userRecord.id,
+      email: userRecord.email,
+      name: userRecord.name,
+      emailVerified: Boolean(userRecord.emailVerified),
+      twoFactorEnabled: Boolean(userRecord.twoFactorEnabled),
     },
     activeOrganizationId,
   };
