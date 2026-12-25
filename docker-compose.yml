@@ -79,8 +79,49 @@ services:
       JOBS_IN_PROCESS: ${JOBS_IN_PROCESS:-true}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
     volumes:
       - quados_storage:/app/.quados-storage
+
+  # Optional encrypted backup scheduler sidecar (`docker compose --profile backup up -d`).
+  quados-backup:
+    profiles: ["backup"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      quados-migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      BACKUP_DATABASE_URL: postgresql://quados_migrator:${QUADOS_MIGRATOR_PASSWORD:?Set QUADOS_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB:-quados}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      BACKUP_DIR: /app/.quados-backups
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_S3_UPLOAD: ${BACKUP_S3_UPLOAD:-false}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-backups}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+    command:
+      [
+        "sh",
+        "-c",
+        'while true; do node scripts/db/backup.mjs --require-encryption --out-dir /app/.quados-backups; sleep "${BACKUP_INTERVAL_SECONDS:-86400}"; done',
+      ]
+    volumes:
+      - quados_backups:/app/.quados-backups
 
   # Optional profile for larger deployments running JOBS_IN_PROCESS=false on quados-web.
   # Note: scripts/worker.mjs requires compiling/running worker.ts via tsx; until a bundled
@@ -130,3 +171,4 @@ services:
 volumes:
   quados_pgdata:
   quados_storage:
+  quados_backups:

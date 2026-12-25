@@ -62,6 +62,14 @@ test.describe("QuadOS Phase 2.3 standalone smoke suite", () => {
     expect(headers["x-dns-prefetch-control"]).toBe("off");
     expect(headers["content-security-policy"]).toContain("default-src 'self'");
     expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+    const scriptSrc = (headers["content-security-policy"] ?? "")
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("script-src "));
+    expect(scriptSrc).toBeTruthy();
+    expect(scriptSrc).toContain("'nonce-");
+    expect(scriptSrc).toContain("'strict-dynamic'");
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
 
     const healthRes = await request.get("/api/health", {
       headers: { "x-request-id": "smoke-req-123" },

@@ -60,6 +60,8 @@ const envSchema = z.object({
   RESEND_API_KEY: optionalNonEmpty(),
   JOBS_IN_PROCESS: defaultedBool("false"),
   TRUST_PROXY_HOPS: emptyToUndefined(z.coerce.number().int().min(0).max(5).default(0)),
+  ALERT_WEBHOOK_URL: optionalUrl(),
+  ALERT_EMAIL_TO: optionalNonEmpty(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

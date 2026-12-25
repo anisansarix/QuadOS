@@ -7,6 +7,7 @@ import { recordAuditLog } from "@/server/audit";
 import { withTenantTx } from "@/server/db";
 import { documentDispatches, salesInvoices } from "@/server/db/schema";
 import { getEmailProvider, type EmailProvider } from "@/server/email";
+import { sendOperationalAlert } from "@/server/monitoring/alerts";
 import { getStorageProvider, type StorageProvider } from "@/server/storage";
 
 export const sendInvoiceEmailPayloadSchema = z.object({
@@ -211,6 +212,17 @@ export async function processSendInvoiceEmailJob(
       },
       "Failed to process send-invoice-email job",
     );
+
+    void sendOperationalAlert({
+      severity: "error",
+      category: "job_failed",
+      title: "send-invoice-email",
+      message: safeMsg,
+      metadata: {
+        organizationId: payload.organizationId,
+        dispatchId: payload.dispatchId,
+      },
+    });
 
     await withTenantTx(payload.organizationId, async (tx) => {
       await tx

@@ -1,23 +1,5 @@
 import type { NextConfig } from "next";
 
-const isDev = process.env.NODE_ENV !== "production";
-
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "style-src 'self' 'unsafe-inline'",
-  // isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
-  isDev
-    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:8400"
-    : "script-src 'self' 'unsafe-inline'",
-  isDev ? "connect-src 'self' http://localhost:8400" : "connect-src 'self'",
-].join("; ");
-
 const securityHeaders = [
   {
     key: "X-Content-Type-Options",
@@ -38,10 +20,6 @@ const securityHeaders = [
   {
     key: "X-DNS-Prefetch-Control",
     value: "off",
-  },
-  {
-    key: "Content-Security-Policy",
-    value: contentSecurityPolicy,
   },
 ];
 

@@ -128,8 +128,8 @@ jobs:
           export BACKUP_ENCRYPTION_KEY="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
           DRILL_DIR="$(mktemp -d)"
           trap 'rm -rf "$DRILL_DIR"' EXIT
-          node scripts/db/backup.mjs --out-dir "$DRILL_DIR"
-          node scripts/db/restore-drill.mjs --dir "$DRILL_DIR"
+          node scripts/db/backup.mjs --require-encryption --out-dir "$DRILL_DIR"
+          node scripts/db/restore-drill.mjs --dir "$DRILL_DIR" --expect-min-rows "organizations=1,companies=1,tax_rates=10,gl_accounts=21"
 
       - name: Build production standalone app
         run: npm run build
@@ -185,15 +185,18 @@ jobs:
       - name: Build and boot self-hosted Docker stack
         run: |
           docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
           docker compose up --build -d --wait
 
-      - name: Verify health, readiness, headers, non-root user, and least-privilege env
+      - name: Verify health, readiness, headers, non-root user, pg_dump, and least-privilege env
         run: |
           curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'
           curl -fsS http://127.0.0.1:3000/api/health/ready | grep -q '"database":"ok"'
           HEADERS="$(curl -fsSI http://127.0.0.1:3000/)"
           echo "$HEADERS" | grep -iq 'x-frame-options: DENY'
           echo "$HEADERS" | grep -iq 'content-security-policy:'
+          echo "$HEADERS" | grep -iq "nonce-"
+          docker compose exec -T quados-web pg_dump --version
           UID_VAL="$(docker compose exec -T quados-web id -u | tr -d '\r\n')"
           test "$UID_VAL" = "1001"
           echo "Verified quados-web runs as non-root UID=$UID_VAL"

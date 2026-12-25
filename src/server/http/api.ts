@@ -4,6 +4,7 @@ import type { z } from "zod";
 
 import { logger } from "@/lib/logger";
 import { AppError, RateLimitError, ValidationError } from "@/server/http/errors";
+import { sendOperationalAlert } from "@/server/monitoring/alerts";
 
 const SAFE_REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -102,6 +103,14 @@ export function handleApiError(err: unknown, requestId: string): NextResponse {
     },
     "Unhandled API error",
   );
+
+  void sendOperationalAlert({
+    severity: "error",
+    category: "api_500",
+    title: err instanceof Error ? err.name : "UnhandledAPIError",
+    message: "An unhandled internal server error occurred. Inspect server logs with requestId.",
+    requestId,
+  });
 
   const response = NextResponse.json(
     {

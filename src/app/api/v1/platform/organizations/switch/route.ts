@@ -4,6 +4,7 @@ import { switchActiveOrganization, switchOrganizationSchema } from "@/modules/pl
 import { getServerSession } from "@/server/auth/context";
 import { getRequestId, handleApiError, parseJsonBody } from "@/server/http/api";
 import { UnauthorizedError } from "@/server/http/errors";
+import { enforceRateLimit } from "@/server/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,12 @@ export async function POST(request: Request) {
     if (!session) {
       throw new UnauthorizedError();
     }
+    enforceRateLimit(request, {
+      bucket: "mutation",
+      limit: 60,
+      windowMs: 60_000,
+      keySuffix: session.user.id,
+    });
 
     const body = await parseJsonBody(request, switchOrganizationSchema);
     const data = await switchActiveOrganization(

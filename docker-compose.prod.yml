@@ -1,0 +1,29 @@
+services:
+  quados-web:
+    ports: !override
+      - "127.0.0.1:${QUADOS_PORT:-3000}:3000"
+    environment:
+      TRUST_PROXY_HOPS: "1"
+      ALLOW_CONSOLE_EMAIL_IN_PROD: "false"
+      AUTH_REQUIRE_EMAIL_VERIFICATION: "true"
+      AUTH_ALLOW_PUBLIC_SIGNUP: "${AUTH_ALLOW_PUBLIC_SIGNUP:-false}"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      quados-web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      QUADOS_DOMAIN: ${QUADOS_DOMAIN:?Set QUADOS_DOMAIN (e.g. erp.yourcompany.in) in your .env file}
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

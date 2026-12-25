@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter_Tight, JetBrains_Mono, Source_Sans_3 } from "next/font/google";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import "@/app/globals.css";
@@ -71,7 +72,8 @@ const themeInitScript = `
 })();
 `;
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html
       lang="en"
@@ -79,7 +81,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script
+          id="quados-theme-init"
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: themeInitScript }}
+        />
       </head>
       <body className="min-h-screen bg-[var(--q-canvas)] text-[var(--q-ink)] antialiased">
         <ThemeProvider>{children}</ThemeProvider>

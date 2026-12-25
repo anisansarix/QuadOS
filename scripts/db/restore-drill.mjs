@@ -21,9 +21,27 @@ const REQUIRED_CORE_TABLES = [
   "document_dispatches",
 ];
 
+function parseMinRowsSpec(raw) {
+  const pairs = [];
+  if (!raw) return pairs;
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const [table, countStr] = trimmed.split("=");
+    const safeTable = (table ?? "").trim();
+    const minCount = Number((countStr ?? "").trim());
+    if (!/^[a-z_][a-z0-9_]*$/i.test(safeTable) || !Number.isFinite(minCount) || minCount < 0) {
+      throw new Error(`Invalid --expect-min-rows entry: "${trimmed}"`);
+    }
+    pairs.push({ table: safeTable, minCount: Math.floor(minCount) });
+  }
+  return pairs;
+}
+
 function parseArgs(argv) {
   let file = "";
   let dir = process.env.BACKUP_DIR || ".quados-backups";
+  let expectMinRowsRaw = process.env.RESTORE_EXPECT_MIN_ROWS || "";
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--file" && argv[i + 1]) {
       file = argv[i + 1];
@@ -31,9 +49,12 @@ function parseArgs(argv) {
     } else if (argv[i] === "--dir" && argv[i + 1]) {
       dir = argv[i + 1];
       i += 1;
+    } else if (argv[i] === "--expect-min-rows" && argv[i + 1]) {
+      expectMinRowsRaw = argv[i + 1];
+      i += 1;
     }
   }
-  return { file, dir };
+  return { file, dir, expectMinRows: parseMinRowsSpec(expectMinRowsRaw) };
 }
 
 function findLatestBackup(dirPath) {
@@ -51,7 +72,7 @@ function findLatestBackup(dirPath) {
   return path.join(abs, candidates[0]);
 }
 
-const { file, dir } = parseArgs(process.argv.slice(2));
+const { file, dir, expectMinRows } = parseArgs(process.argv.slice(2));
 const backupPath = file ? path.resolve(file) : findLatestBackup(dir);
 const shaPath = `${backupPath}.sha256`;
 
@@ -164,11 +185,24 @@ try {
         throw new Error("pgboss schema missing after restore");
       }
 
+      const verifiedRowCounts = {};
+      for (const spec of expectMinRows) {
+        const cntRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM public."${spec.table}"`);
+        const actual = Number(cntRes.rows[0]?.cnt ?? 0);
+        verifiedRowCounts[spec.table] = actual;
+        if (actual < spec.minCount) {
+          throw new Error(
+            `Restore row-count check failed for ${spec.table}: expected >= ${spec.minCount}, found ${actual}`,
+          );
+        }
+      }
+
       liveRestoreResult = {
         database: drillDbName,
         publicTableCount: tableCount,
         rlsVerifiedTables: rlsRes.rowCount,
         pgbossSchemaPresent: true,
+        verifiedRowCounts,
       };
     } finally {
       await pool.end();

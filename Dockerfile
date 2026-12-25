@@ -20,22 +20,28 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
-RUN addgroup --system --gid 1001 quados \
+RUN apk add --no-cache postgresql16-client \
+  && addgroup --system --gid 1001 quados \
   && adduser --system --uid 1001 --ingroup quados quados
 
 # Standalone Next.js server & static assets
 COPY --from=builder --chown=quados:quados /app/.next/standalone ./
 COPY --from=builder --chown=quados:quados /app/.next/static ./.next/static
 
-# Migrations & runner scripts (with drizzle-orm and dotenv copied explicitly since
-# Next.js standalone tracing does not include CLI migration dependencies)
+# Migrations, backup/restore CLI scripts, and dependencies not traced by standalone
 COPY --from=builder --chown=quados:quados /app/drizzle ./drizzle
 COPY --from=builder --chown=quados:quados /app/scripts/db/migrate.mjs ./scripts/db/migrate.mjs
+COPY --from=builder --chown=quados:quados /app/scripts/db/backup.mjs ./scripts/db/backup.mjs
+COPY --from=builder --chown=quados:quados /app/scripts/db/restore-drill.mjs ./scripts/db/restore-drill.mjs
+COPY --from=builder --chown=quados:quados /app/scripts/db/backup-crypto.mjs ./scripts/db/backup-crypto.mjs
+COPY --from=builder --chown=quados:quados /app/scripts/db/pg-bin.mjs ./scripts/db/pg-bin.mjs
 COPY --from=deps --chown=quados:quados /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
 COPY --from=deps --chown=quados:quados /app/node_modules/dotenv ./node_modules/dotenv
+COPY --from=deps --chown=quados:quados /app/node_modules/@aws-sdk ./node_modules/@aws-sdk
 
-# Writable local storage directory for STORAGE_PROVIDER=local
-RUN mkdir -p /app/.quados-storage && chown -R quados:quados /app/.quados-storage
+# Writable local storage & backup directories
+RUN mkdir -p /app/.quados-storage /app/.quados-backups \
+  && chown -R quados:quados /app/.quados-storage /app/.quados-backups
 
 USER quados
 EXPOSE 3000
