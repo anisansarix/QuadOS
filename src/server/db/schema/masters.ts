@@ -33,6 +33,8 @@ export const systemTaxTemplates = pgTable("system_tax_templates", {
   sgstPercent: numeric("sgst_percent", { precision: 6, scale: 3 }).notNull(),
   igstPercent: numeric("igst_percent", { precision: 6, scale: 3 }).notNull(),
   cessPercent: numeric("cess_percent", { precision: 6, scale: 3 }).notNull().default("0.000"),
+  effectiveFrom: date("effective_from").notNull().default("2017-07-01"),
+  effectiveTo: date("effective_to"),
   isDefault: boolean("is_default").notNull().default(false),
   sortOrder: smallint("sort_order").notNull().default(0),
 });

@@ -146,6 +146,7 @@ describe("Step 2 audit fixes (B2 line-linked CN/DN caps, B3 paid-doc credit/appl
       partyType: "VENDOR",
       code: "VEND2",
       name: "Gujarat Supplier",
+      gstin: `24AABCV5678F1Z${computeGstinCheckDigit("24AABCV5678F1Z")}`,
       stateCode: "24",
       paymentTermsDays: 30,
       isActive: true,

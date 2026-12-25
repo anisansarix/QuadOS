@@ -66,6 +66,20 @@ export interface CalculatedDocumentTotals {
 const HUNDRED = new Decimal(100);
 const ZERO = new Decimal(0);
 
+export const B2CL_THRESHOLD_EFFECTIVE_DATE = "2024-08-01";
+const B2CL_THRESHOLD_PRE_AUG_2024 = new Decimal(250_000);
+const B2CL_THRESHOLD_POST_AUG_2024 = new Decimal(100_000);
+
+/**
+ * Notification 12/2024–Central Tax reduced the B2CL inter-state unregistered
+ * invoice threshold from ₹2,50,000 to ₹1,00,000 effective 2024-08-01.
+ */
+export function getB2clThresholdForDate(invoiceDate: string): Decimal {
+  return invoiceDate >= B2CL_THRESHOLD_EFFECTIVE_DATE
+    ? B2CL_THRESHOLD_POST_AUG_2024
+    : B2CL_THRESHOLD_PRE_AUG_2024;
+}
+
 function round4(value: Decimal): Decimal {
   return value.toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
 }

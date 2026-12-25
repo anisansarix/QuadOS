@@ -127,6 +127,13 @@
       "when": 1798050190000,
       "tag": "0017_credit_debit_note_controls",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798050200000,
+      "tag": "0018_gst_2_0_slabs_and_itc_eligibility",
+      "breakpoints": true
     }
   ]
 }

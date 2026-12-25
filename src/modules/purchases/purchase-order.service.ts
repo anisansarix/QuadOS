@@ -97,6 +97,7 @@ export async function createPurchaseOrder(
       companyId: input.companyId,
       vendorStateCode: vendor.stateCode,
       placeOfSupplyStateCode,
+      documentDate: input.orderDate,
       roundingMode,
       lines: input.lines,
     });
@@ -256,6 +257,7 @@ export async function updatePurchaseOrder(
         companyId: existing.companyId,
         vendorStateCode: existing.vendorStateCode,
         placeOfSupplyStateCode: pos,
+        documentDate: existing.orderDate,
         roundingMode: existing.roundingMode as RoundingMode,
         lines: linesToCalculate,
       });
@@ -403,6 +405,7 @@ export async function convertPurchaseOrderToBill(
       companyId: order.companyId,
       vendorStateCode: vendor.stateCode,
       placeOfSupplyStateCode,
+      documentDate: input.billDate ?? order.orderDate,
       roundingMode,
       lines: orderLines.map((l) => ({
         itemId: l.itemId,

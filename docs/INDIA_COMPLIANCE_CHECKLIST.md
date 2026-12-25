@@ -1,31 +1,58 @@
-# India Statutory Compliance Checklist
+# QuadOS — India GST & Accounting Compliance Checklist
 
-> **Disclaimer:** QuadOS provides software engineering readiness for Indian GST, double-entry accounting, and document workflows. It does **not** constitute legal, tax, or Chartered Accountant (CA) advice. Statutory applicability, turnover thresholds, return filings, and portal acknowledgements must be reviewed and verified by a qualified CA before production reliance.
+Last updated: `2026-12-25` (Step 3 — GST 2.0 & Compliance Hardening)
 
-## 1. Engineering Capabilities Implemented in QuadOS
+This checklist documents statutory rules implemented in QuadOS v1.x and explicit boundaries that require Chartered Accountant review or future roadmap phases.
 
-| Area | Implemented Capability | Evidence / Module |
-| --- | --- | --- |
-| **Indian GST Masters** | PAN format, State/UT codes (`01`–`38`, `97`), GSTIN mod-36 check-digit validation, 6-digit Indian pincode validation | `src/lib/india.ts` |
-| **GST Tax Engine** | Exact `Decimal.js` (`NUMERIC(18,4)`) Intra-State (`CGST + SGST`) vs Inter-State (`IGST`) determination, Cess, Exempt/Nil/Non-GST, HSN/SAC summary, configurable rounding | `src/lib/gst.ts` |
-| **Financial Year & Numbering** | April 1 – March 31 Indian FY boundaries (`Asia/Kolkata`), gap-free FY document sequences with row-level locking (`SELECT ... FOR UPDATE`), separate `OPENING_BALANCE` (`OB`) sequence | `src/lib/time.ts`, `src/server/finance/sequences.ts` |
-| **Double-Entry Ledger** | Immutable `journal_entries` & `journal_lines`, Trial Balance, GL Ledger, Profit & Loss, Balance Sheet (splitting Prior Periods Earnings vs Current FY Net Profit) | `src/server/finance/ledger.ts`, `src/modules/reports/` |
-| **E-Invoice Readiness (NIC v1.1)** | Pure B2B readiness evaluator, NIC Schema v1.1 JSON builder (`INV` & `CRN`), tenant-scoped `gst_einvoice_records` (`FORCE RLS`), idempotent manual IRP acknowledgement recording, cancellation workflow, audit logs | `src/lib/gst-compliance.ts`, `src/modules/compliance/` |
-| **E-Invoice PDF QR** | Automatic `IRN`, `Ack No.`, `Ack Date (IST)`, and native `pdfmake` signed QR code rendering on posted GST Tax Invoices & posted Credit Notes | `src/server/pdf/gst-invoice.template.ts`, `src/server/pdf/commercial-documents.template.ts` |
-| **E-Way Bill Readiness** | ₹50,000 consignment advisory, transport detail validation (Road/Rail/Air/Ship, vehicle number, distance `0`–`4000`), NIC EWB JSON export, tenant-scoped `gst_eway_bills` (`FORCE RLS`), PDF metadata overlay | `src/lib/gst-compliance.ts`, `src/modules/compliance/` |
-| **GSP/ASP Adapter Boundary** | Fail-closed `GspComplianceProvider` interface defaulting to `UnconfiguredGspAdapter` (zero faked/mocked government IRP responses) | `src/server/compliance/gsp-adapter.ts` |
-| **TDS Tracking** | Metadata on `SERVICE` items/vendors, optional manual TDS line on Purchase Bills & Payments Made/Receipts (with double-deduction guard) | `src/modules/sales/`, `src/modules/purchases/` |
-| **GST/TDS Export** | GSTR-1/3B data-export-ready CSV registers with RFC-4180 quoting and spreadsheet formula-injection neutralization | `src/lib/csv.ts`, `src/modules/reports/` |
+## 1. Supported Statutory Rules
 
-## 2. Out-of-Scope / Requires Authorized Integration & CA Sign-Off
+### GST 2.0 Rate Slabs (`effective_from` / `effective_to`)
+- Seeded in global read-only `system_tax_templates` and copied into tenant-scoped `tax_rates` on company creation (migration `0018_gst_2_0_slabs_and_itc_eligibility.sql`):
+  - `GST_0` (0%) — `effective_from: 2017-07-01`
+  - `GST_3` (3%) — `effective_from: 2017-07-01`
+  - `GST_5` (5%) — `effective_from: 2017-07-01`
+  - `GST_12` (12%) — `effective_from: 2017-07-01`, **`effective_to: 2025-09-21`** (expired for new documents on/after 22 Sept 2025)
+  - `GST_18` (18%, default) — `effective_from: 2017-07-01`
+  - `GST_28` (28%) — `effective_from: 2017-07-01`, **`effective_to: 2025-09-21`** (expired for new documents on/after 22 Sept 2025)
+  - `GST_40` (40%) — **`effective_from: 2025-09-22`**
+  - `EXEMPT`, `NIL_RATED`, `NON_GST` (0%) — `effective_from: 2017-07-01`
+- `resolveAndCalculateSalesLines` and `resolveAndCalculatePurchaseLines` enforce `isActive`, `documentDate >= effectiveFrom`, and `effectiveTo IS NULL OR documentDate <= effectiveTo`.
+- Historical **Credit Notes** and **Debit Notes** inherit tax percentages strictly from the snapshotted parent invoice/bill line so pre-`2025-09-22` invoices billed at 12%/28% can always be credited after `2025-09-22`.
 
-| Item | Required Action Before Production Filing |
-| --- | --- |
-| **Live NIC IRP / E-Invoice API** | Contract an authorized **GSP / ASP**, complete IRP sandbox & production onboarding, securely inject credentials via deployment secrets (never commit to Git), and implement a concrete `GspComplianceProvider`. |
-| **Live E-Way Bill Portal API** | Enable authorized GSP/ASP credentials for automated EWB generation, Part-B vehicle updates, validity extensions, and cancellations. |
-| **Turnover & Applicability Rules** | Verify e-Invoicing turnover threshold applicability, Reverse Charge Mechanism (RCM) cases, SEZ/Export/Deemed Export flags, and composition scheme rules with your CA. |
-| **GSTR-1 / GSTR-3B / GSTR-2B Reconciliation** | QuadOS exports tabular GST registers; statutory portal filing, GSTR-2B ITC matching, and blocked credit (Sec 17(5)) determinations must be performed/verified by your CA. |
-| **TDS Statutory Compliance (24Q / 26Q)** | QuadOS records manual TDS ledger deductions; section applicability, threshold limits, TAN details, challan payments, Form 16A certificates, and quarterly 26Q returns remain outside MVP scope. |
-| **E-Invoice Cancellation Window** | Official IRP cancellations generally require action within 24 hours on the portal; QuadOS records cancellation status locally without invoking government APIs. |
-| **State-Specific E-Way Bill Thresholds** | The built-in ₹50,000 advisory reflects the general interstate threshold; confirm state-specific intrastate thresholds and exempted goods schedules with your CA. |
-| **DPDP Act 2023 & Data Retention** | Verify tenant retention schedules (e.g., 6+ years statutory accounting records under GST/Companies Act), customer privacy notices, and incident response playbooks with legal counsel. |
+### Multi-Branch Statutory Numbering (CGST Rule 46(b))
+- Outward statutory documents (`SALES_INVOICE`, `CREDIT_NOTE`) use branch-scoped sequences formatted as `<BRANCH>-I/YYZZ/NNNN` and `<BRANCH>-C/YYZZ/NNNN` (strictly `<= 16` chars, `^[A-Z0-9][A-Z0-9/-]{0,15}$`).
+- Branch codes are validated against `^[A-Z0-9]{2,4}$` and locked once any document sequence exists for that branch.
+- Non-statutory / internal series (`QTN`, `SO`, `PO`, `PB`, `DN`, `RCPT`, `PAY`, `JE`, `OB`) are company-wide to prevent collisions across multi-branch companies.
+
+### B2CL Threshold (Notification 12/2024–Central Tax)
+- `getB2clThresholdForDate(invoiceDate)` in `src/lib/gst.ts`:
+  - `invoiceDate < 2024-08-01`: **₹2,50,000**
+  - `invoiceDate >= 2024-08-01`: **₹1,00,000**
+- Applies to unregistered (`customerGstin IS NULL`) `INTER_STATE` tax invoices in GSTR-1 Sales Register classification (`B2CL` vs `B2CS`).
+
+### Unregistered Vendor & Section 17(5) Ineligible ITC
+- Purchase bills from vendors without a `gstin` reject any `GST` line charging non-zero tax (`UNREGISTERED_VENDOR_ITC_NOT_ALLOWED`). Only `EXEMPT`, `NIL_RATED`, or `NON_GST` rates are permitted.
+- Registered-vendor purchase bill lines support `itcEligibility: "ELIGIBLE" | "INELIGIBLE"` (Section 17(5) blocked credit):
+  - `ELIGIBLE`: tax debits `CGST_INPUT`, `SGST_INPUT`, `IGST_INPUT`, `CESS_INPUT`.
+  - `INELIGIBLE`: tax is **not** debited to `*_INPUT` GL accounts; it is capitalized into inventory landed cost (tracked goods) or expensed to `PURCHASE_EXPENSE` (services / non-tracked goods).
+- Debit notes inherit `itcEligibility` from the linked `purchase_bill_lines` row; reversing an `INELIGIBLE` line credits `PURCHASE_EXPENSE` rather than `*_INPUT`.
+- `getGstPurchaseRegister` and CSV exports separate **Net Eligible ITC** (GSTR-3B Table 4(A)) from **Ineligible ITC (Sec 17(5))** (GSTR-3B Table 4(D)(1)).
+
+### 30-Day E-Invoice IRP Reporting Window (Effective 1 April 2025)
+- `evaluateEinvoiceReportingWindow(documentDate, hasGeneratedIrn, asOfDate?)` flags un-reported posted documents:
+  - `>= 25` and `<= 30` days old: `warning`
+  - `> 30` days old: `overdue` (30-day NIC IRP reporting limit applicable to businesses with AATO ≥ ₹10 crore)
+- Displayed inline in `DocumentCompliancePanel`.
+
+### Decimal Precision & Rounding Policy
+- All monetary, tax, discount, quantity, and unit-cost columns use PostgreSQL `NUMERIC(18, 4)` and `decimal.js` (`ROUND_HALF_UP`).
+- Document-level rounding supports `nearest_rupee` (default; variance posted to `ROUNDING_ADJUSTMENT`) and `exact_paise` (2-decimal paise).
+
+## 2. Unsupported GST Regimes (v1.x)
+
+The following regimes are **explicitly out of scope for QuadOS v1.x** and must be handled outside QuadOS or reconciled manually with a Chartered Accountant:
+- **Reverse Charge Mechanism (RCM)** self-invoicing and liability/ITC offset entries.
+- **Exports** (zero-rated supplies with or without payment of IGST, LUT tracking, shipping bill metadata).
+- **SEZ supplies** (SEZWP / SEZWOP).
+- **Composition Scheme** taxpayers (bill of supply / CMP-08).
+- **ISD (Input Service Distributor)** and **TCS (E-Commerce Operator)** returns.

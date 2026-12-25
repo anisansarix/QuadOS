@@ -3,8 +3,6 @@ import { asc } from "drizzle-orm";
 import { glAccounts, systemTaxTemplates, taxRates } from "@/server/db/schema";
 import type { TenantTransaction } from "@/server/db/tenant";
 
-const GST_LAUNCH_DATE = "2017-07-01";
-
 export const STANDARD_INDIAN_GL_ACCOUNTS = [
   { code: "1100", name: "Cash on Hand", accountType: "ASSET", systemRole: "CASH" },
   { code: "1110", name: "Bank Accounts", accountType: "ASSET", systemRole: "BANK" },
@@ -77,7 +75,8 @@ export async function seedCompanyDefaults(
           sgstPercent: t.sgstPercent,
           igstPercent: t.igstPercent,
           cessPercent: t.cessPercent,
-          effectiveFrom: GST_LAUNCH_DATE,
+          effectiveFrom: t.effectiveFrom,
+          effectiveTo: t.effectiveTo ?? null,
           isDefault: t.isDefault,
           isActive: true,
         })),

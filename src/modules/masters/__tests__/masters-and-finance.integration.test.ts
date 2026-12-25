@@ -244,11 +244,19 @@ describe("Phase 4.1a Masters, GST seeding, FY sequences, idempotency & RLS (quad
     }
   });
 
-  it("1. auto-seeds 8 Indian GST tax_rates and 21 core gl_accounts on onboarding strictly as quados_app", async () => {
+  it("1. auto-seeds 10 Indian GST tax_rates (incl. GST 2.0 slabs) and 21 core gl_accounts on onboarding strictly as quados_app", async () => {
     const rates = await listTaxRates(ownerACtx, { companyId: companyAId });
-    expect(rates).toHaveLength(8);
+    expect(rates).toHaveLength(10);
     const gst18 = rates.find((r) => r.code === "GST_18");
     expect(gst18?.isDefault).toBe(true);
+    const gst12 = rates.find((r) => r.code === "GST_12");
+    const gst28 = rates.find((r) => r.code === "GST_28");
+    const gst3 = rates.find((r) => r.code === "GST_3");
+    const gst40 = rates.find((r) => r.code === "GST_40");
+    expect(gst12?.effectiveTo).toBe("2025-09-21");
+    expect(gst28?.effectiveTo).toBe("2025-09-21");
+    expect(gst3).toBeDefined();
+    expect(gst40?.effectiveFrom).toBe("2025-09-22");
     gst18TaxRateAId = gst18!.id;
 
     const accounts = await listGlAccounts(ownerACtx, { companyId: companyAId });

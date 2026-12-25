@@ -87,6 +87,7 @@ export async function createQuotation(
       companyId: input.companyId,
       supplierStateCode: branch.stateCode,
       placeOfSupplyStateCode,
+      documentDate: input.quotationDate,
       roundingMode,
       lines: input.lines,
     });
@@ -236,6 +237,7 @@ export async function updateQuotation(
         companyId: existing.companyId,
         supplierStateCode: branch.stateCode,
         placeOfSupplyStateCode: pos,
+        documentDate: existing.quotationDate,
         roundingMode: existing.roundingMode as RoundingMode,
         lines: linesToCalculate,
       });
@@ -361,6 +363,7 @@ export async function convertQuotation(
       companyId: quotation.companyId,
       supplierStateCode: branch.stateCode,
       placeOfSupplyStateCode,
+      documentDate: input.documentDate ?? quotation.quotationDate,
       roundingMode,
       lines: qLines.map((l) => ({
         itemId: l.itemId,

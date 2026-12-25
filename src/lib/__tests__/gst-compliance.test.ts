@@ -4,6 +4,7 @@ import {
   buildNicEinvoiceV11Payload,
   buildNicEwayBillPayload,
   evaluateEinvoiceReadiness,
+  evaluateEinvoiceReportingWindow,
   isValidEwayBillNumber,
   isValidIndianVehicleNumber,
   isValidIrn,
@@ -146,5 +147,16 @@ describe("Indian GST E-Invoice v1.1 & E-Way Bill engine", () => {
     await expect(adapter.cancelIrn()).rejects.toThrow("GSP_PROVIDER_NOT_CONFIGURED");
     await expect(adapter.generateEwayBill()).rejects.toThrow("GSP_PROVIDER_NOT_CONFIGURED");
     await expect(adapter.cancelEwayBill()).rejects.toThrow("GSP_PROVIDER_NOT_CONFIGURED");
+  });
+
+  it("evaluateEinvoiceReportingWindow flags 25–30 day warnings and >30 day overdue unless IRN generated", () => {
+    expect(evaluateEinvoiceReportingWindow("2026-06-10", false, "2026-06-20").severity).toBe("ok");
+    const warn = evaluateEinvoiceReportingWindow("2026-06-01", false, "2026-06-28");
+    expect(warn.severity).toBe("warning");
+    expect(warn.daysOld).toBe(27);
+    const overdue = evaluateEinvoiceReportingWindow("2026-06-01", false, "2026-07-06");
+    expect(overdue.severity).toBe("overdue");
+    expect(overdue.daysOld).toBe(35);
+    expect(evaluateEinvoiceReportingWindow("2026-06-01", true, "2026-07-06").severity).toBe("ok");
   });
 });

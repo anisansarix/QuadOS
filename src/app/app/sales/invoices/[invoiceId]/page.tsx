@@ -98,6 +98,7 @@ export default async function InvoiceDetailPage({
             }
           : null,
         readiness: compliance.readiness,
+        reportingWindow: compliance.reportingWindow,
         ewayBillAdvisory: compliance.ewayBillAdvisory,
         gspProvider: compliance.gspProvider,
         disclaimer: compliance.disclaimer,

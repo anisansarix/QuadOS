@@ -310,6 +310,7 @@ export async function createDraftDebitNote(
         sgstPercent: original.sgstPercent,
         igstPercent: original.igstPercent,
         cessPercent: original.cessPercent,
+        itcEligibility: original.itcEligibility,
         originalTaxable: toDecimal(original.taxableAmount),
         alreadyTaxable: debitedTaxableByLine.get(original.id) ?? new Decimal(0),
       };
@@ -434,6 +435,7 @@ export async function createDraftDebitNote(
             igstAmount: calc.igstAmount,
             cessAmount: calc.cessAmount,
             lineTotal: calc.lineTotal,
+            itcEligibility: m.itcEligibility,
           };
         }),
       )
@@ -608,9 +610,28 @@ export async function postDebitNote(
 
         let inventoryCredit = new Decimal(0);
         let expenseCredit = new Decimal(0);
+        let eligibleCgstRev = new Decimal(0);
+        let eligibleSgstRev = new Decimal(0);
+        let eligibleIgstRev = new Decimal(0);
+        let eligibleCessRev = new Decimal(0);
 
         for (const line of lines) {
           const taxable = toDecimal(line.taxableAmount);
+          const isIneligible = line.itcEligibility === "INELIGIBLE";
+          const lineCgst = toDecimal(line.cgstAmount);
+          const lineSgst = toDecimal(line.sgstAmount);
+          const lineIgst = toDecimal(line.igstAmount);
+          const lineCess = toDecimal(line.cessAmount);
+          const lineTaxSum = lineCgst.plus(lineSgst).plus(lineIgst).plus(lineCess);
+
+          if (isIneligible) {
+            expenseCredit = expenseCredit.plus(lineTaxSum);
+          } else {
+            eligibleCgstRev = eligibleCgstRev.plus(lineCgst);
+            eligibleSgstRev = eligibleSgstRev.plus(lineSgst);
+            eligibleIgstRev = eligibleIgstRev.plus(lineIgst);
+            eligibleCessRev = eligibleCessRev.plus(lineCess);
+          }
 
           const shouldReturnStock =
             note.returnStockItems &&
@@ -657,10 +678,10 @@ export async function postDebitNote(
         const requiredRoles = ["AP"];
         if (inventoryCredit.gt(0)) requiredRoles.push("INVENTORY");
         if (!expenseCredit.isZero()) requiredRoles.push("PURCHASE_EXPENSE");
-        if (toDecimal(note.totalCgst).gt(0)) requiredRoles.push("CGST_INPUT");
-        if (toDecimal(note.totalSgst).gt(0)) requiredRoles.push("SGST_INPUT");
-        if (toDecimal(note.totalIgst).gt(0)) requiredRoles.push("IGST_INPUT");
-        if (toDecimal(note.totalCess).gt(0)) requiredRoles.push("CESS_INPUT");
+        if (eligibleCgstRev.gt(0)) requiredRoles.push("CGST_INPUT");
+        if (eligibleSgstRev.gt(0)) requiredRoles.push("SGST_INPUT");
+        if (eligibleIgstRev.gt(0)) requiredRoles.push("IGST_INPUT");
+        if (eligibleCessRev.gt(0)) requiredRoles.push("CESS_INPUT");
         if (!toDecimal(note.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
 
         const glMap = await resolveSystemGlAccounts(tx, {
@@ -698,31 +719,31 @@ export async function postDebitNote(
             description: `Inventory return variance - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(note.totalCgst).gt(0)) {
+        if (eligibleCgstRev.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("CGST_INPUT")!,
-            credit: note.totalCgst,
+            credit: eligibleCgstRev.toFixed(MONEY_SCALE),
             description: `Input CGST reversal - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(note.totalSgst).gt(0)) {
+        if (eligibleSgstRev.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("SGST_INPUT")!,
-            credit: note.totalSgst,
+            credit: eligibleSgstRev.toFixed(MONEY_SCALE),
             description: `Input SGST reversal - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(note.totalIgst).gt(0)) {
+        if (eligibleIgstRev.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("IGST_INPUT")!,
-            credit: note.totalIgst,
+            credit: eligibleIgstRev.toFixed(MONEY_SCALE),
             description: `Input IGST reversal - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(note.totalCess).gt(0)) {
+        if (eligibleCessRev.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("CESS_INPUT")!,
-            credit: note.totalCess,
+            credit: eligibleCessRev.toFixed(MONEY_SCALE),
             description: `Input GST Cess reversal - ${seq.documentNumber}`,
           });
         }

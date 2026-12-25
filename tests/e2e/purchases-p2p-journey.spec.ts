@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+import { computeGstinCheckDigit } from "../../src/lib/india";
 import { clickSidebarNav } from "./helpers/nav";
+
+function makeValidGstin(prefix14: string): string {
+  const check = computeGstinCheckDigit(prefix14);
+  if (!check) throw new Error(`Invalid GSTIN prefix: ${prefix14}`);
+  return `${prefix14}${check}`;
+}
 
 test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", () => {
   test("PO -> Purchase Bill (GRN) -> Debit Note (return stock) -> Service Bill w/ TDS -> TDS Double-Deduction Guard -> Payment Made", async ({
@@ -47,6 +54,7 @@ test.describe("QuadOS Phase 4.3b Procure-to-Pay browser journey (quados_test)", 
     await page.getByLabel("Party Code").fill("VEND-P2P");
     await page.getByLabel("Party Name").fill("Gujarat Industrial Supply");
     await page.getByLabel("Indian State / UT").selectOption("24");
+    await page.getByLabel("GSTIN (Optional)").fill(makeValidGstin("24ABCDE2222F1Z"));
     await page.getByLabel("Default TDS Section (Optional)").fill("194C");
     await page.getByLabel("Default TDS Rate % (Optional)").fill("2.00");
     await page.getByRole("button", { name: "Add Party" }).click();

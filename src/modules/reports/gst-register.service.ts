@@ -1,7 +1,8 @@
 import Decimal from "decimal.js";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 
 import { serializeCsv } from "@/lib/csv";
+import { getB2clThresholdForDate } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
 import type { DateRangeReportQuery } from "@/modules/reports/schemas";
 import type { TenantContext } from "@/server/auth/context";
@@ -9,17 +10,17 @@ import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
 import {
   creditNotes,
+  debitNoteLines,
   debitNotes,
   parties,
   payments,
+  purchaseBillLines,
   purchaseBills,
   salesInvoices,
 } from "@/server/db/schema";
 
 export const GST_REPORT_DISCLAIMER =
   "Prepared for internal accounting and Chartered Accountant review. Reconcile against GSTN portal / GSTR-2B before statutory filing.";
-
-const B2CL_THRESHOLD = new Decimal(250_000);
 
 export interface GstSalesRegisterRow {
   documentType: "SALES_INVOICE" | "CREDIT_NOTE";
@@ -189,7 +190,8 @@ export async function getGstSalesRegister(
       const hasGstin = Boolean(inv.customerGstin && inv.customerGstin.trim().length > 0);
       const category = hasGstin
         ? "B2B"
-        : inv.supplyType === "INTER_STATE" && toDecimal(inv.grandTotal).gt(B2CL_THRESHOLD)
+        : inv.supplyType === "INTER_STATE" &&
+            toDecimal(inv.grandTotal).gt(getB2clThresholdForDate(inv.invoiceDate))
           ? "B2CL"
           : "B2CS";
 
@@ -348,6 +350,8 @@ export interface GstPurchaseRegisterRow {
   igstAmount: string;
   cessAmount: string;
   billTdsAmount: string;
+  eligibleItcAmount: string;
+  ineligibleItcAmount: string;
   grandTotal: string;
 }
 
@@ -365,6 +369,13 @@ export interface GstPurchaseRegisterReport {
     cessInput: string;
     totalItc: string;
     grandTotal: string;
+  };
+  ineligibleItcTotals: {
+    cgst: string;
+    sgst: string;
+    igst: string;
+    cess: string;
+    total: string;
   };
   tdsPayableBySection: Array<{ section: string; amount: string }>;
   tdsReceivableBySection: Array<{ section: string; amount: string }>;
@@ -393,6 +404,7 @@ export async function getGstPurchaseRegister(
 
     const dns = await tx
       .select({
+        id: debitNotes.id,
         debitNoteNumber: debitNotes.debitNoteNumber,
         debitNoteDate: debitNotes.debitNoteDate,
         vendorName: debitNotes.vendorName,
@@ -454,6 +466,103 @@ export async function getGstPurchaseRegister(
       map.set(key, (map.get(key) ?? new Decimal(0)).plus(dec));
     };
 
+    type ItcBucket = {
+      elCgst: Decimal;
+      elSgst: Decimal;
+      elIgst: Decimal;
+      elCess: Decimal;
+      inCgst: Decimal;
+      inSgst: Decimal;
+      inIgst: Decimal;
+      inCess: Decimal;
+    };
+    const emptyItc = (): ItcBucket => ({
+      elCgst: new Decimal(0),
+      elSgst: new Decimal(0),
+      elIgst: new Decimal(0),
+      elCess: new Decimal(0),
+      inCgst: new Decimal(0),
+      inSgst: new Decimal(0),
+      inIgst: new Decimal(0),
+      inCess: new Decimal(0),
+    });
+
+    const billLineItcMap = new Map<string, ItcBucket>();
+    if (bills.length > 0) {
+      const bLines = await tx
+        .select({
+          purchaseBillId: purchaseBillLines.purchaseBillId,
+          itcEligibility: purchaseBillLines.itcEligibility,
+          cgstAmount: purchaseBillLines.cgstAmount,
+          sgstAmount: purchaseBillLines.sgstAmount,
+          igstAmount: purchaseBillLines.igstAmount,
+          cessAmount: purchaseBillLines.cessAmount,
+        })
+        .from(purchaseBillLines)
+        .where(
+          and(
+            eq(purchaseBillLines.organizationId, ctx.organizationId),
+            inArray(
+              purchaseBillLines.purchaseBillId,
+              bills.map((b) => b.id),
+            ),
+          ),
+        );
+      for (const bl of bLines) {
+        const b = billLineItcMap.get(bl.purchaseBillId) ?? emptyItc();
+        if (bl.itcEligibility === "INELIGIBLE") {
+          b.inCgst = b.inCgst.plus(bl.cgstAmount);
+          b.inSgst = b.inSgst.plus(bl.sgstAmount);
+          b.inIgst = b.inIgst.plus(bl.igstAmount);
+          b.inCess = b.inCess.plus(bl.cessAmount);
+        } else {
+          b.elCgst = b.elCgst.plus(bl.cgstAmount);
+          b.elSgst = b.elSgst.plus(bl.sgstAmount);
+          b.elIgst = b.elIgst.plus(bl.igstAmount);
+          b.elCess = b.elCess.plus(bl.cessAmount);
+        }
+        billLineItcMap.set(bl.purchaseBillId, b);
+      }
+    }
+
+    const dnLineItcMap = new Map<string, ItcBucket>();
+    if (dns.length > 0) {
+      const dLines = await tx
+        .select({
+          debitNoteId: debitNoteLines.debitNoteId,
+          itcEligibility: debitNoteLines.itcEligibility,
+          cgstAmount: debitNoteLines.cgstAmount,
+          sgstAmount: debitNoteLines.sgstAmount,
+          igstAmount: debitNoteLines.igstAmount,
+          cessAmount: debitNoteLines.cessAmount,
+        })
+        .from(debitNoteLines)
+        .where(
+          and(
+            eq(debitNoteLines.organizationId, ctx.organizationId),
+            inArray(
+              debitNoteLines.debitNoteId,
+              dns.map((d) => d.id),
+            ),
+          ),
+        );
+      for (const dl of dLines) {
+        const b = dnLineItcMap.get(dl.debitNoteId) ?? emptyItc();
+        if (dl.itcEligibility === "INELIGIBLE") {
+          b.inCgst = b.inCgst.plus(dl.cgstAmount);
+          b.inSgst = b.inSgst.plus(dl.sgstAmount);
+          b.inIgst = b.inIgst.plus(dl.igstAmount);
+          b.inCess = b.inCess.plus(dl.cessAmount);
+        } else {
+          b.elCgst = b.elCgst.plus(dl.cgstAmount);
+          b.elSgst = b.elSgst.plus(dl.sgstAmount);
+          b.elIgst = b.elIgst.plus(dl.igstAmount);
+          b.elCess = b.elCess.plus(dl.cessAmount);
+        }
+        dnLineItcMap.set(dl.debitNoteId, b);
+      }
+    }
+
     const totals = {
       taxable: new Decimal(0),
       cgst: new Decimal(0),
@@ -462,8 +571,24 @@ export async function getGstPurchaseRegister(
       cess: new Decimal(0),
       grand: new Decimal(0),
     };
+    const ineligTotals = {
+      cgst: new Decimal(0),
+      sgst: new Decimal(0),
+      igst: new Decimal(0),
+      cess: new Decimal(0),
+    };
 
     for (const bill of bills) {
+      const itc = billLineItcMap.get(bill.id) ?? {
+        ...emptyItc(),
+        elCgst: toDecimal(bill.totalCgst),
+        elSgst: toDecimal(bill.totalSgst),
+        elIgst: toDecimal(bill.totalIgst),
+        elCess: toDecimal(bill.totalCess),
+      };
+      const eligibleSum = itc.elCgst.plus(itc.elSgst).plus(itc.elIgst).plus(itc.elCess);
+      const ineligibleSum = itc.inCgst.plus(itc.inSgst).plus(itc.inIgst).plus(itc.inCess);
+
       rows.push({
         documentType: "PURCHASE_BILL",
         documentNumber: bill.billNumber ?? "",
@@ -480,14 +605,20 @@ export async function getGstPurchaseRegister(
         igstAmount: bill.totalIgst,
         cessAmount: bill.totalCess,
         billTdsAmount: bill.tdsAmount,
+        eligibleItcAmount: eligibleSum.toFixed(MONEY_SCALE),
+        ineligibleItcAmount: ineligibleSum.toFixed(MONEY_SCALE),
         grandTotal: bill.grandTotal,
       });
 
       totals.taxable = totals.taxable.plus(bill.totalTaxable);
-      totals.cgst = totals.cgst.plus(bill.totalCgst);
-      totals.sgst = totals.sgst.plus(bill.totalSgst);
-      totals.igst = totals.igst.plus(bill.totalIgst);
-      totals.cess = totals.cess.plus(bill.totalCess);
+      totals.cgst = totals.cgst.plus(itc.elCgst);
+      totals.sgst = totals.sgst.plus(itc.elSgst);
+      totals.igst = totals.igst.plus(itc.elIgst);
+      totals.cess = totals.cess.plus(itc.elCess);
+      ineligTotals.cgst = ineligTotals.cgst.plus(itc.inCgst);
+      ineligTotals.sgst = ineligTotals.sgst.plus(itc.inSgst);
+      ineligTotals.igst = ineligTotals.igst.plus(itc.inIgst);
+      ineligTotals.cess = ineligTotals.cess.plus(itc.inCess);
       totals.grand = totals.grand.plus(bill.grandTotal);
       addTds(tdsPayableMap, bill.tdsSection, bill.tdsAmount);
     }
@@ -495,6 +626,16 @@ export async function getGstPurchaseRegister(
     for (const dn of dns) {
       const effectiveVendorName = dn.vendorName ?? dn.partyNameFallback;
       const effectiveVendorGstin = dn.vendorName !== null ? dn.vendorGstin : dn.partyGstinFallback;
+      const itc = dnLineItcMap.get(dn.id) ?? {
+        ...emptyItc(),
+        elCgst: toDecimal(dn.totalCgst),
+        elSgst: toDecimal(dn.totalSgst),
+        elIgst: toDecimal(dn.totalIgst),
+        elCess: toDecimal(dn.totalCess),
+      };
+      const eligibleSum = itc.elCgst.plus(itc.elSgst).plus(itc.elIgst).plus(itc.elCess);
+      const ineligibleSum = itc.inCgst.plus(itc.inSgst).plus(itc.inIgst).plus(itc.inCess);
+
       rows.push({
         documentType: "DEBIT_NOTE",
         documentNumber: dn.debitNoteNumber ?? "",
@@ -511,14 +652,20 @@ export async function getGstPurchaseRegister(
         igstAmount: toDecimal(dn.totalIgst).negated().toFixed(MONEY_SCALE),
         cessAmount: toDecimal(dn.totalCess).negated().toFixed(MONEY_SCALE),
         billTdsAmount: "0.0000",
+        eligibleItcAmount: eligibleSum.negated().toFixed(MONEY_SCALE),
+        ineligibleItcAmount: ineligibleSum.negated().toFixed(MONEY_SCALE),
         grandTotal: toDecimal(dn.grandTotal).negated().toFixed(MONEY_SCALE),
       });
 
       totals.taxable = totals.taxable.minus(dn.totalTaxable);
-      totals.cgst = totals.cgst.minus(dn.totalCgst);
-      totals.sgst = totals.sgst.minus(dn.totalSgst);
-      totals.igst = totals.igst.minus(dn.totalIgst);
-      totals.cess = totals.cess.minus(dn.totalCess);
+      totals.cgst = totals.cgst.minus(itc.elCgst);
+      totals.sgst = totals.sgst.minus(itc.elSgst);
+      totals.igst = totals.igst.minus(itc.elIgst);
+      totals.cess = totals.cess.minus(itc.elCess);
+      ineligTotals.cgst = ineligTotals.cgst.minus(itc.inCgst);
+      ineligTotals.sgst = ineligTotals.sgst.minus(itc.inSgst);
+      ineligTotals.igst = ineligTotals.igst.minus(itc.inIgst);
+      ineligTotals.cess = ineligTotals.cess.minus(itc.inCess);
       totals.grand = totals.grand.minus(dn.grandTotal);
     }
 
@@ -531,6 +678,10 @@ export async function getGstPurchaseRegister(
     }
 
     const totalItc = totals.cgst.plus(totals.sgst).plus(totals.igst).plus(totals.cess);
+    const totalIneligibleItc = ineligTotals.cgst
+      .plus(ineligTotals.sgst)
+      .plus(ineligTotals.igst)
+      .plus(ineligTotals.cess);
 
     return {
       companyId: query.companyId,
@@ -546,6 +697,13 @@ export async function getGstPurchaseRegister(
         cessInput: totals.cess.toFixed(MONEY_SCALE),
         totalItc: totalItc.toFixed(MONEY_SCALE),
         grandTotal: totals.grand.toFixed(MONEY_SCALE),
+      },
+      ineligibleItcTotals: {
+        cgst: ineligTotals.cgst.toFixed(MONEY_SCALE),
+        sgst: ineligTotals.sgst.toFixed(MONEY_SCALE),
+        igst: ineligTotals.igst.toFixed(MONEY_SCALE),
+        cess: ineligTotals.cess.toFixed(MONEY_SCALE),
+        total: totalIneligibleItc.toFixed(MONEY_SCALE),
       },
       tdsPayableBySection: Array.from(tdsPayableMap.entries())
         .sort(([a], [b]) => a.localeCompare(b))
@@ -615,6 +773,8 @@ export function formatGstPurchaseRegisterCsv(report: GstPurchaseRegisterReport):
       "Input IGST",
       "Input Cess",
       "Bill TDS",
+      "Eligible ITC",
+      "Ineligible ITC (Sec 17(5))",
       "Grand Total",
     ],
     report.rows.map((r) => [
@@ -633,6 +793,8 @@ export function formatGstPurchaseRegisterCsv(report: GstPurchaseRegisterReport):
       { value: r.igstAmount, numeric: true },
       { value: r.cessAmount, numeric: true },
       { value: r.billTdsAmount, numeric: true },
+      { value: r.eligibleItcAmount, numeric: true },
+      { value: r.ineligibleItcAmount, numeric: true },
       { value: r.grandTotal, numeric: true },
     ]),
     { includeBom: true },

@@ -4,6 +4,7 @@ import {
   buildNicEinvoiceV11Payload,
   buildNicEwayBillPayload,
   evaluateEinvoiceReadiness,
+  evaluateEinvoiceReportingWindow,
   evaluateEwayBillAdvisory,
   extractAddressField,
   GST_COMPLIANCE_DISCLAIMER,
@@ -256,6 +257,10 @@ export async function getDocumentComplianceStatus(
       einvoice: einvoice ?? null,
       ewayBill: ewayBill ?? null,
       readiness: evaluateEinvoiceReadiness(input),
+      reportingWindow: evaluateEinvoiceReportingWindow(
+        input.documentDate,
+        einvoice?.status === "GENERATED",
+      ),
       ewayBillAdvisory: evaluateEwayBillAdvisory(input),
       gspProvider: {
         providerName: gsp.providerName,

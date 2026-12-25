@@ -104,6 +104,7 @@ export async function createDraftInvoice(
       companyId: input.companyId,
       supplierStateCode: branch.stateCode,
       placeOfSupplyStateCode,
+      documentDate: input.invoiceDate,
       roundingMode,
       lines: input.lines,
     });
@@ -251,6 +252,7 @@ export async function updateDraftInvoice(
         companyId: existing.companyId,
         supplierStateCode: branch.stateCode,
         placeOfSupplyStateCode: pos,
+        documentDate: input.invoiceDate ?? existing.invoiceDate,
         roundingMode: existing.roundingMode as RoundingMode,
         lines: linesToCalculate,
       });
@@ -428,6 +430,7 @@ export async function postSalesInvoice(
           companyId: invoice.companyId,
           supplierStateCode: branch.stateCode,
           placeOfSupplyStateCode: invoice.placeOfSupplyStateCode,
+          documentDate: invoice.invoiceDate,
           roundingMode: invoice.roundingMode as RoundingMode,
           lines: lines.map((l) => ({
             itemId: l.itemId,

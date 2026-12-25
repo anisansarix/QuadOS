@@ -125,6 +125,7 @@ export async function resolveAndCalculateSalesLines(
     companyId: string;
     supplierStateCode: string;
     placeOfSupplyStateCode: string;
+    documentDate: string;
     roundingMode: RoundingMode;
     lines: SalesLineInput[];
   },
@@ -181,6 +182,23 @@ export async function resolveAndCalculateSalesLines(
     const taxRate = taxRateId ? taxMap.get(taxRateId) : undefined;
     if (taxRateId && !taxRate) {
       throw new NotFoundError(`Tax rate not found in company: ${taxRateId}`);
+    }
+    if (taxRate) {
+      if (!taxRate.isActive) {
+        throw new ValidationError(
+          `TAX_RATE_INACTIVE: Tax rate ${taxRate.code} is inactive and cannot be used`,
+        );
+      }
+      if (params.documentDate < taxRate.effectiveFrom) {
+        throw new ValidationError(
+          `TAX_RATE_NOT_EFFECTIVE: Tax rate ${taxRate.code} is effective from ${taxRate.effectiveFrom} and cannot be used on ${params.documentDate}`,
+        );
+      }
+      if (taxRate.effectiveTo !== null && params.documentDate > taxRate.effectiveTo) {
+        throw new ValidationError(
+          `TAX_RATE_EXPIRED: Tax rate ${taxRate.code} expired on ${taxRate.effectiveTo} and cannot be used on ${params.documentDate}`,
+        );
+      }
     }
 
     const itemType = (item?.itemType ?? line.itemType) as "GOODS" | "SERVICE";

@@ -48,6 +48,12 @@ export interface SerializedComplianceStatus {
     eligible: boolean;
     issues: string[];
   };
+  reportingWindow?: {
+    severity: "ok" | "warning" | "overdue";
+    daysOld: number;
+    limitDays: number;
+    message: string | null;
+  };
   ewayBillAdvisory: {
     isThresholdExceeded: boolean;
     hasGoods: boolean;
@@ -339,6 +345,19 @@ export function DocumentCompliancePanel({
               </Button>
             ) : null}
           </div>
+
+          {status.reportingWindow && status.reportingWindow.severity !== "ok" ? (
+            <Alert
+              variant={status.reportingWindow.severity === "overdue" ? "destructive" : "warning"}
+            >
+              <p className="font-medium">
+                {status.reportingWindow.severity === "overdue"
+                  ? "30-Day E-Invoice Reporting Window Exceeded"
+                  : "Approaching 30-Day E-Invoice Reporting Limit"}
+              </p>
+              <p className="mt-1 text-xs">{status.reportingWindow.message}</p>
+            </Alert>
+          ) : null}
 
           {!status.readiness.eligible ? (
             <Alert variant="warning">

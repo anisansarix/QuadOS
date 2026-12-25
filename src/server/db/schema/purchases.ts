@@ -313,6 +313,7 @@ export const purchaseBillLines = pgTable(
     igstAmount: numeric("igst_amount", { precision: 18, scale: 4 }).notNull(),
     cessAmount: numeric("cess_amount", { precision: 18, scale: 4 }).notNull(),
     lineTotal: numeric("line_total", { precision: 18, scale: 4 }).notNull(),
+    itcEligibility: text("itc_eligibility").notNull().default("ELIGIBLE"),
     landedUnitCost: numeric("landed_unit_cost", { precision: 18, scale: 4 }),
   },
   (table) => [
@@ -337,6 +338,10 @@ export const purchaseBillLines = pgTable(
       columns: [table.organizationId, table.taxRateId],
       foreignColumns: [taxRates.organizationId, taxRates.id],
     }).onDelete("restrict"),
+    check(
+      "purchase_bill_lines_itc_eligibility_check",
+      sql`${table.itcEligibility} IN ('ELIGIBLE', 'INELIGIBLE')`,
+    ),
   ],
 );
 
@@ -479,6 +484,7 @@ export const debitNoteLines = pgTable(
     igstAmount: numeric("igst_amount", { precision: 18, scale: 4 }).notNull(),
     cessAmount: numeric("cess_amount", { precision: 18, scale: 4 }).notNull(),
     lineTotal: numeric("line_total", { precision: 18, scale: 4 }).notNull(),
+    itcEligibility: text("itc_eligibility").notNull().default("ELIGIBLE"),
     returnUnitCost: numeric("return_unit_cost", { precision: 18, scale: 4 }),
   },
   (table) => [
@@ -504,6 +510,10 @@ export const debitNoteLines = pgTable(
       columns: [table.organizationId, table.taxRateId],
       foreignColumns: [taxRates.organizationId, taxRates.id],
     }).onDelete("restrict"),
+    check(
+      "debit_note_lines_itc_eligibility_check",
+      sql`${table.itcEligibility} IN ('ELIGIBLE', 'INELIGIBLE')`,
+    ),
   ],
 );
 

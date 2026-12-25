@@ -26,6 +26,7 @@ export const purchaseLineInputSchema = z.object({
   unitPrice: nonNegativeDecimalSchema,
   discountAmount: nonNegativeDecimalSchema.default("0.0000"),
   taxRateId: z.string().uuid().nullable().optional(),
+  itcEligibility: z.enum(["ELIGIBLE", "INELIGIBLE"]).optional(),
 });
 
 export const createPurchaseOrderSchema = z.object({

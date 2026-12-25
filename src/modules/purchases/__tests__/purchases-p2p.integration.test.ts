@@ -15,6 +15,7 @@ if (!testAppUrl || !testMigratorUrl) {
 }
 process.env.DATABASE_URL = testAppUrl;
 
+import { computeGstinCheckDigit } from "@/lib/india";
 import {
   createItem,
   createParty,
@@ -185,6 +186,7 @@ describe("Phase 4.3a Procure-to-Pay financial integrity (quados_test as quados_a
       partyType: "VENDOR",
       code: "VEND-GJ",
       name: "Gujarat Hardware Suppliers",
+      gstin: `24AABCU9603R1Z${computeGstinCheckDigit("24AABCU9603R1Z")}`,
       stateCode: "24",
       paymentTermsDays: 30,
       isActive: true,
@@ -196,6 +198,7 @@ describe("Phase 4.3a Procure-to-Pay financial integrity (quados_test as quados_a
       partyType: "VENDOR",
       code: "VEND-MH",
       name: "Mumbai Logistics Agency",
+      gstin: `27AABCM1234F1Z${computeGstinCheckDigit("27AABCM1234F1Z")}`,
       stateCode: "27",
       defaultTdsSection: "194C",
       defaultTdsRate: "2.00",

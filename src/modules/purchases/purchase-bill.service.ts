@@ -21,6 +21,7 @@ import { withTenantTx } from "@/server/db";
 import {
   branches,
   companies,
+  parties,
   purchaseBillLines,
   purchaseBills,
   warehouses,
@@ -34,6 +35,38 @@ import {
 } from "@/server/finance/ledger";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+
+function assertRegisteredVendorForInputGst(
+  vendorGstin: string | null | undefined,
+  resolvedLines: Array<{
+    taxType: string;
+    cgstAmount: string;
+    sgstAmount: string;
+    igstAmount: string;
+    cessAmount: string;
+    cgstPercent: string;
+    sgstPercent: string;
+    igstPercent: string;
+    cessPercent: string;
+  }>,
+) {
+  const hasGstin = Boolean(vendorGstin && vendorGstin.trim().length > 0);
+  if (hasGstin) return;
+  const chargesGst = resolvedLines.some((l) => {
+    if (l.taxType !== "GST") return false;
+    const taxSum = toDecimal(l.cgstAmount).plus(l.sgstAmount).plus(l.igstAmount).plus(l.cessAmount);
+    const rateSum = toDecimal(l.cgstPercent)
+      .plus(l.sgstPercent)
+      .plus(l.igstPercent)
+      .plus(l.cessPercent);
+    return taxSum.gt(0) || rateSum.gt(0);
+  });
+  if (chargesGst) {
+    throw new ValidationError(
+      "UNREGISTERED_VENDOR_ITC_NOT_ALLOWED: Cannot charge or claim Input GST on a purchase bill from an unregistered vendor without a GSTIN. Select an Exempt, Nil-Rated, or Non-GST tax rate instead.",
+    );
+  }
+}
 
 function isUniqueViolation(err: unknown): boolean {
   const e = err as { code?: string; cause?: { code?: string } };
@@ -108,9 +141,11 @@ export async function createDraftPurchaseBill(
       companyId: input.companyId,
       vendorStateCode: vendor.stateCode,
       placeOfSupplyStateCode,
+      documentDate: input.billDate,
       roundingMode,
       lines: input.lines,
     });
+    assertRegisteredVendorForInputGst(vendor.gstin, resolvedLines);
 
     const tdsAmount = toDecimal(input.tdsAmount ?? "0").toDecimalPlaces(
       MONEY_SCALE,
@@ -237,6 +272,7 @@ export async function updateDraftPurchaseBill(
       input.placeOfSupplyStateCode !== existing.placeOfSupplyStateCode;
 
     if (input.lines || posChanged) {
+      const pos = input.placeOfSupplyStateCode ?? existing.placeOfSupplyStateCode;
       const linesToCalculate =
         input.lines ??
         (
@@ -261,16 +297,26 @@ export async function updateDraftPurchaseBill(
           unitPrice: l.unitPrice,
           discountAmount: l.discountAmount,
           taxRateId: l.taxRateId,
+          itcEligibility: (l.itcEligibility === "INELIGIBLE" ? "INELIGIBLE" : "ELIGIBLE") as
+            "ELIGIBLE" | "INELIGIBLE",
         }));
-      const pos = input.placeOfSupplyStateCode ?? existing.placeOfSupplyStateCode;
       const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
         organizationId: ctx.organizationId,
         companyId: existing.companyId,
         vendorStateCode: existing.vendorStateCode,
         placeOfSupplyStateCode: pos,
+        documentDate: input.billDate ?? existing.billDate,
         roundingMode: existing.roundingMode as RoundingMode,
         lines: linesToCalculate,
       });
+      const [liveVendor] = await tx
+        .select({ gstin: parties.gstin })
+        .from(parties)
+        .where(
+          and(eq(parties.organizationId, ctx.organizationId), eq(parties.id, existing.vendorId)),
+        )
+        .limit(1);
+      assertRegisteredVendorForInputGst(liveVendor?.gstin ?? existing.vendorGstin, resolvedLines);
 
       await tx
         .delete(purchaseBillLines)
@@ -458,12 +504,20 @@ export async function postPurchaseBill(
           throw new ConflictError("Cannot post a purchase bill with no line items");
         }
 
+        // Check live vendor GSTIN at post time
+        const [liveVendor] = await tx
+          .select({ name: parties.name, gstin: parties.gstin, stateCode: parties.stateCode })
+          .from(parties)
+          .where(and(eq(parties.organizationId, ctx.organizationId), eq(parties.id, bill.vendorId)))
+          .limit(1);
+
         // Re-validate and recalculate Input GST & totals server-side
         const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
           organizationId: ctx.organizationId,
           companyId: bill.companyId,
           vendorStateCode: bill.vendorStateCode,
           placeOfSupplyStateCode: bill.placeOfSupplyStateCode,
+          documentDate: bill.billDate,
           roundingMode: bill.roundingMode as RoundingMode,
           lines: lines.map((l) => ({
             itemId: l.itemId,
@@ -476,8 +530,11 @@ export async function postPurchaseBill(
             unitPrice: l.unitPrice,
             discountAmount: l.discountAmount,
             taxRateId: l.taxRateId,
+            itcEligibility: (l.itcEligibility === "INELIGIBLE" ? "INELIGIBLE" : "ELIGIBLE") as
+              "ELIGIBLE" | "INELIGIBLE",
           })),
         });
+        assertRegisteredVendorForInputGst(liveVendor?.gstin, resolvedLines);
 
         const grandTotal = toDecimal(totals.grandTotal);
         const tdsAmount = toDecimal(bill.tdsAmount).toDecimalPlaces(
@@ -516,11 +573,32 @@ export async function postPurchaseBill(
 
         let inventoryTotal = new Decimal(0);
         let expenseTotal = new Decimal(0);
+        let eligibleCgst = new Decimal(0);
+        let eligibleSgst = new Decimal(0);
+        let eligibleIgst = new Decimal(0);
+        let eligibleCess = new Decimal(0);
 
         for (let i = 0; i < lines.length; i++) {
           const existingLine = lines[i]!;
           const calcLine = resolvedLines[i]!;
           const taxable = toDecimal(calcLine.taxableAmount);
+          const isIneligible = calcLine.itcEligibility === "INELIGIBLE";
+          const lineCgst = toDecimal(calcLine.cgstAmount);
+          const lineSgst = toDecimal(calcLine.sgstAmount);
+          const lineIgst = toDecimal(calcLine.igstAmount);
+          const lineCess = toDecimal(calcLine.cessAmount);
+          const lineTaxSum = lineCgst.plus(lineSgst).plus(lineIgst).plus(lineCess);
+
+          if (!isIneligible) {
+            eligibleCgst = eligibleCgst.plus(lineCgst);
+            eligibleSgst = eligibleSgst.plus(lineSgst);
+            eligibleIgst = eligibleIgst.plus(lineIgst);
+            eligibleCess = eligibleCess.plus(lineCess);
+          }
+
+          // Section 17(5) blocked credit is capitalized into inventory landed cost (goods)
+          // or expensed directly into PURCHASE_EXPENSE (services / non-tracked goods).
+          const lineCostBase = isIneligible ? taxable.plus(lineTaxSum) : taxable;
 
           const isTrackedInventory =
             Boolean(company.moduleFlags?.inventory) &&
@@ -534,7 +612,7 @@ export async function postPurchaseBill(
               throw new ConflictError("No warehouse configured for inventory-tracked line item");
             }
             const qty = toDecimal(calcLine.quantity);
-            const effectiveUnitCost = taxable
+            const effectiveUnitCost = lineCostBase
               .dividedBy(qty)
               .toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
 
@@ -554,8 +632,8 @@ export async function postPurchaseBill(
             const actualValueIn = toDecimal(movement.valueDelta);
             inventoryTotal = inventoryTotal.plus(actualValueIn);
 
-            // Any sub-paisa rounding difference between taxable & qty*effectiveUnitCost goes to PURCHASE_EXPENSE
-            const diff = taxable.minus(actualValueIn);
+            // Any sub-paisa rounding difference between lineCostBase & qty*effectiveUnitCost goes to PURCHASE_EXPENSE
+            const diff = lineCostBase.minus(actualValueIn);
             if (!diff.isZero()) {
               expenseTotal = expenseTotal.plus(diff);
             }
@@ -564,6 +642,7 @@ export async function postPurchaseBill(
               .update(purchaseBillLines)
               .set({
                 landedUnitCost: movement.unitCost,
+                itcEligibility: calcLine.itcEligibility,
                 taxableAmount: calcLine.taxableAmount,
                 cgstAmount: calcLine.cgstAmount,
                 sgstAmount: calcLine.sgstAmount,
@@ -578,10 +657,11 @@ export async function postPurchaseBill(
                 ),
               );
           } else {
-            expenseTotal = expenseTotal.plus(taxable);
+            expenseTotal = expenseTotal.plus(lineCostBase);
             await tx
               .update(purchaseBillLines)
               .set({
+                itcEligibility: calcLine.itcEligibility,
                 taxableAmount: calcLine.taxableAmount,
                 cgstAmount: calcLine.cgstAmount,
                 sgstAmount: calcLine.sgstAmount,
@@ -601,10 +681,10 @@ export async function postPurchaseBill(
         const requiredRoles: string[] = [];
         if (inventoryTotal.gt(0)) requiredRoles.push("INVENTORY");
         if (!expenseTotal.isZero()) requiredRoles.push("PURCHASE_EXPENSE");
-        if (toDecimal(totals.totalCgst).gt(0)) requiredRoles.push("CGST_INPUT");
-        if (toDecimal(totals.totalSgst).gt(0)) requiredRoles.push("SGST_INPUT");
-        if (toDecimal(totals.totalIgst).gt(0)) requiredRoles.push("IGST_INPUT");
-        if (toDecimal(totals.totalCess).gt(0)) requiredRoles.push("CESS_INPUT");
+        if (eligibleCgst.gt(0)) requiredRoles.push("CGST_INPUT");
+        if (eligibleSgst.gt(0)) requiredRoles.push("SGST_INPUT");
+        if (eligibleIgst.gt(0)) requiredRoles.push("IGST_INPUT");
+        if (eligibleCess.gt(0)) requiredRoles.push("CESS_INPUT");
         if (!toDecimal(totals.roundOff).isZero()) requiredRoles.push("ROUNDING_ADJUSTMENT");
         if (tdsAmount.gt(0)) requiredRoles.push("TDS_PAYABLE");
         if (netPayable.gt(0)) requiredRoles.push("AP");
@@ -636,31 +716,31 @@ export async function postPurchaseBill(
             description: `Cost rounding adj - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(totals.totalCgst).gt(0)) {
+        if (eligibleCgst.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("CGST_INPUT")!,
-            debit: totals.totalCgst,
+            debit: eligibleCgst.toFixed(MONEY_SCALE),
             description: `Input CGST - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(totals.totalSgst).gt(0)) {
+        if (eligibleSgst.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("SGST_INPUT")!,
-            debit: totals.totalSgst,
+            debit: eligibleSgst.toFixed(MONEY_SCALE),
             description: `Input SGST - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(totals.totalIgst).gt(0)) {
+        if (eligibleIgst.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("IGST_INPUT")!,
-            debit: totals.totalIgst,
+            debit: eligibleIgst.toFixed(MONEY_SCALE),
             description: `Input IGST - ${seq.documentNumber}`,
           });
         }
-        if (toDecimal(totals.totalCess).gt(0)) {
+        if (eligibleCess.gt(0)) {
           journalLinesInput.push({
             glAccountId: glMap.get("CESS_INPUT")!,
-            debit: totals.totalCess,
+            debit: eligibleCess.toFixed(MONEY_SCALE),
             description: `Input GST Cess - ${seq.documentNumber}`,
           });
         }

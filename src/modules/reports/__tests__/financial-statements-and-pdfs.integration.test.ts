@@ -190,6 +190,7 @@ describe("Phase 5.1 P&L, Balance Sheet (Indian FY split) & Commercial PDFs (quad
       partyType: "VENDOR",
       code: "VEND-FS",
       name: "Gujarat Supplier",
+      gstin: makeValidGstin("24ABCDE5678F1Z"),
       stateCode: "24",
       paymentTermsDays: 30,
       isActive: true,

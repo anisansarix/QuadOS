@@ -197,9 +197,12 @@ export function TaxRatesClient({
                 <TableRow key={rate.id}>
                   <TableCell className="font-mono text-xs font-medium">{rate.code}</TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span>{rate.name}</span>
                       {rate.isDefault ? <Badge variant="success">Default</Badge> : null}
+                      {rate.effectiveFrom === "2025-09-22" ? (
+                        <Badge variant="outline">GST 2.0</Badge>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -216,9 +219,14 @@ export function TaxRatesClient({
                     {rate.effectiveFrom} → {rate.effectiveTo ?? "Open"}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={rate.isActive ? "secondary" : "outline"}>
-                      {rate.isActive ? "Active" : "Inactive"}
-                    </Badge>
+                    {rate.effectiveTo &&
+                    rate.effectiveTo < new Date().toISOString().slice(0, 10) ? (
+                      <Badge variant="warning">Expired</Badge>
+                    ) : (
+                      <Badge variant={rate.isActive ? "secondary" : "outline"}>
+                        {rate.isActive ? "Active" : "Inactive"}
+                      </Badge>
+                    )}
                   </TableCell>
                   {canWrite ? (
                     <TableCell className="text-right">

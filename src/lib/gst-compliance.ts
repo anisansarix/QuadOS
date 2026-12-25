@@ -3,11 +3,63 @@ import { z } from "zod";
 
 import { isValidIndianPincode, validateGstin } from "@/lib/india";
 import { toDecimal } from "@/lib/money";
+import { formatIstDate } from "@/lib/time";
 
 export const GST_COMPLIANCE_DISCLAIMER =
   "QuadOS generates NIC Schema v1.1 E-Invoice and E-Way Bill payloads for authorized GSP/ASP or official NIC portal submission. Verify statutory applicability, turnover thresholds, and portal acknowledgements with a Chartered Accountant.";
 
 export const EWAY_BILL_GOODS_THRESHOLD = new Decimal(50_000);
+export const EINVOICE_REPORTING_WINDOW_DAYS = 30;
+export const EINVOICE_REPORTING_WARNING_DAYS = 25;
+
+export interface EinvoiceReportingWindow {
+  severity: "ok" | "warning" | "overdue";
+  daysOld: number;
+  limitDays: number;
+  message: string | null;
+}
+
+/**
+ * Advisory for the 30-day NIC IRP e-Invoice reporting window applicable to
+ * businesses with aggregate annual turnover >= ₹10 crore (effective 1 April 2025).
+ */
+export function evaluateEinvoiceReportingWindow(
+  documentDate: string,
+  hasGeneratedIrn: boolean,
+  asOfDate?: string,
+): EinvoiceReportingWindow {
+  const effectiveAsOf = asOfDate ?? formatIstDate(new Date());
+  const docMs = Date.parse(`${documentDate}T00:00:00Z`);
+  const asOfMs = Date.parse(`${effectiveAsOf}T00:00:00Z`);
+  const daysOld =
+    Number.isNaN(docMs) || Number.isNaN(asOfMs)
+      ? 0
+      : Math.max(0, Math.floor((asOfMs - docMs) / 86_400_000));
+
+  if (hasGeneratedIrn) {
+    return { severity: "ok", daysOld, limitDays: EINVOICE_REPORTING_WINDOW_DAYS, message: null };
+  }
+
+  if (daysOld > EINVOICE_REPORTING_WINDOW_DAYS) {
+    return {
+      severity: "overdue",
+      daysOld,
+      limitDays: EINVOICE_REPORTING_WINDOW_DAYS,
+      message: `Document is ${daysOld} days old — past the 30-day NIC IRP reporting window applicable to businesses with aggregate turnover ≥ ₹10 crore (effective 1 April 2025). Verify statutory handling with your CA.`,
+    };
+  }
+
+  if (daysOld >= EINVOICE_REPORTING_WARNING_DAYS) {
+    return {
+      severity: "warning",
+      daysOld,
+      limitDays: EINVOICE_REPORTING_WINDOW_DAYS,
+      message: `Document is ${daysOld} days old — approaching the 30-day NIC IRP reporting limit (₹10 crore+ turnover). Generate and record the IRN promptly.`,
+    };
+  }
+
+  return { severity: "ok", daysOld, limitDays: EINVOICE_REPORTING_WINDOW_DAYS, message: null };
+}
 
 const IRN_RE = /^[0-9a-fA-F]{64}$/;
 const EWB_RE = /^[0-9]{12}$/;

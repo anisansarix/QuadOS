@@ -35,6 +35,7 @@ export interface ResolvedPurchaseLine {
   igstAmount: string;
   cessAmount: string;
   lineTotal: string;
+  itcEligibility: "ELIGIBLE" | "INELIGIBLE";
 }
 
 export async function resolveVendorBranchCompany(
@@ -125,6 +126,7 @@ export async function resolveAndCalculatePurchaseLines(
     companyId: string;
     vendorStateCode: string;
     placeOfSupplyStateCode: string;
+    documentDate: string;
     roundingMode: RoundingMode;
     lines: PurchaseLineInput[];
   },
@@ -181,6 +183,23 @@ export async function resolveAndCalculatePurchaseLines(
     if (taxRateId && !taxRate) {
       throw new NotFoundError(`Tax rate not found in company: ${taxRateId}`);
     }
+    if (taxRate) {
+      if (!taxRate.isActive) {
+        throw new ValidationError(
+          `TAX_RATE_INACTIVE: Tax rate ${taxRate.code} is inactive and cannot be used`,
+        );
+      }
+      if (params.documentDate < taxRate.effectiveFrom) {
+        throw new ValidationError(
+          `TAX_RATE_NOT_EFFECTIVE: Tax rate ${taxRate.code} is effective from ${taxRate.effectiveFrom} and cannot be used on ${params.documentDate}`,
+        );
+      }
+      if (taxRate.effectiveTo !== null && params.documentDate > taxRate.effectiveTo) {
+        throw new ValidationError(
+          `TAX_RATE_EXPIRED: Tax rate ${taxRate.code} expired on ${taxRate.effectiveTo} and cannot be used on ${params.documentDate}`,
+        );
+      }
+    }
 
     const itemType = (item?.itemType ?? line.itemType) as "GOODS" | "SERVICE";
     const description = line.description ?? item?.name;
@@ -208,6 +227,7 @@ export async function resolveAndCalculatePurchaseLines(
       quantity: line.quantity,
       unitPrice: line.unitPrice,
       discountAmount: line.discountAmount ?? "0.0000",
+      itcEligibility: (line.itcEligibility ?? "ELIGIBLE") as "ELIGIBLE" | "INELIGIBLE",
     };
   });
 
@@ -255,6 +275,7 @@ export async function resolveAndCalculatePurchaseLines(
       igstAmount: calc.igstAmount,
       cessAmount: calc.cessAmount,
       lineTotal: calc.lineTotal,
+      itcEligibility: m.itcEligibility,
     };
   });
 

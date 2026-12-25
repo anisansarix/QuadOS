@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateDocumentTaxes, determineGstSupplyType } from "@/lib/gst";
+import { calculateDocumentTaxes, determineGstSupplyType, getB2clThresholdForDate } from "@/lib/gst";
 
 describe("Pure Indian GST calculation engine (src/lib/gst.ts)", () => {
   it("determines INTRA_STATE vs INTER_STATE supply and rejects invalid state codes", () => {
@@ -159,5 +159,11 @@ describe("Pure Indian GST calculation engine (src/lib/gst.ts)", () => {
         ],
       }),
     ).toThrow("discountAmount cannot exceed grossAmount");
+  });
+
+  it("applies date-keyed B2CL threshold (₹2,50,000 before 2024-08-01, ₹1,00,000 on/after)", () => {
+    expect(getB2clThresholdForDate("2024-07-31").toNumber()).toBe(250_000);
+    expect(getB2clThresholdForDate("2024-08-01").toNumber()).toBe(100_000);
+    expect(getB2clThresholdForDate("2026-05-15").toNumber()).toBe(100_000);
   });
 });

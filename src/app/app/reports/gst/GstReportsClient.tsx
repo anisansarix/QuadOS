@@ -286,13 +286,14 @@ export function GstReportsClient({
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-7">
             {[
               { label: "Net Taxable", value: purchases.netItcTotals.taxableAmount },
               { label: "Input CGST", value: purchases.netItcTotals.cgstInput },
               { label: "Input SGST", value: purchases.netItcTotals.sgstInput },
               { label: "Input IGST", value: purchases.netItcTotals.igstInput },
-              { label: "Total Net ITC", value: purchases.netItcTotals.totalItc },
+              { label: "Net Eligible ITC", value: purchases.netItcTotals.totalItc },
+              { label: "Ineligible (17(5))", value: purchases.ineligibleItcTotals.total },
               { label: "Net Total", value: purchases.netItcTotals.grandTotal },
             ].map((card) => (
               <Card key={card.label}>

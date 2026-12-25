@@ -13,6 +13,7 @@ if (!testAppUrl || !testMigratorUrl) {
 }
 process.env.DATABASE_URL = testAppUrl;
 
+import { computeGstinCheckDigit } from "@/lib/india";
 import { postOpeningBalanceJournal, postOpeningStock } from "@/modules/accounting";
 import {
   createGlAccount,
@@ -167,6 +168,7 @@ describe("Step 1 audit fixes (B1 multi-branch sequences, draft POS recalc, depos
       partyType: "VENDOR",
       code: "VEND1",
       name: "Gujarat Vendor",
+      gstin: `24AABCV1234F1Z${computeGstinCheckDigit("24AABCV1234F1Z")}`,
       stateCode: "24",
       paymentTermsDays: 30,
       isActive: true,
