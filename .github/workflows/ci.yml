@@ -114,6 +114,15 @@ jobs:
       - name: Run PostgreSQL 16 RLS integration tests
         run: npm run test:integration
 
+      - name: Build production standalone app
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E smoke tests
+        run: npm run test:e2e
+
       - name: Verify encrypted PG16 backup and live restore drill
         env:
           PGPASSWORD: ci_superuser_ephemeral_pw
@@ -129,16 +138,7 @@ jobs:
           DRILL_DIR="$(mktemp -d)"
           trap 'rm -rf "$DRILL_DIR"' EXIT
           node scripts/db/backup.mjs --require-encryption --out-dir "$DRILL_DIR"
-          node scripts/db/restore-drill.mjs --dir "$DRILL_DIR" --expect-min-rows "organizations=1,companies=1,tax_rates=10,gl_accounts=21"
-
-      - name: Build production standalone app
-        run: npm run build
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Run Playwright E2E smoke tests
-        run: npm run test:e2e
+          node scripts/db/restore-drill.mjs --dir "$DRILL_DIR" --expect-min-rows "organizations=1,companies=1,tax_rates=10,gl_accounts=21,sales_invoices=1,purchase_bills=1,journal_entries=1,stock_ledger_entries=1,audit_logs=1"
 
       - name: Audit production dependencies (blocking)
         run: npm audit --omit=dev --audit-level=high
