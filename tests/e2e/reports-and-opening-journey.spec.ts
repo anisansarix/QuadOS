@@ -105,10 +105,10 @@ test.describe("QuadOS Phase 4.4b Opening Balances & Reports E2E journey (quados_
     await page.getByRole("button", { name: "Save Draft Invoice" }).click();
     await expect(page).toHaveURL(/\/app\/sales\/invoices\/[0-9a-f-]+$/, { timeout: 15_000 });
     await page.getByRole("button", { name: "Post Invoice" }).click();
-    await expect(page.getByText(/Invoice posted as INV\/.*\/0001/)).toBeVisible({
+    await expect(page.getByText(/Invoice posted as HO-I\/2627\/0001/)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(/INV\/.*\/0001/, {
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/HO-I\/2627\/0001/, {
       timeout: 10_000,
     });
     const invoiceHeading = await page.getByRole("heading", { level: 1 }).textContent();

@@ -418,16 +418,16 @@ describe("Phase 4.1a Masters, GST seeding, FY sequences, idempotency & RLS (quad
 
     const numbers = results.map((r) => r.documentNumber).sort();
     expect(numbers).toEqual([
-      "INV/26-27/0001",
-      "INV/26-27/0002",
-      "INV/26-27/0003",
-      "INV/26-27/0004",
-      "INV/26-27/0005",
-      "INV/26-27/0006",
-      "INV/26-27/0007",
-      "INV/26-27/0008",
-      "INV/26-27/0009",
-      "INV/26-27/0010",
+      "HOA-I/2627/0001",
+      "HOA-I/2627/0002",
+      "HOA-I/2627/0003",
+      "HOA-I/2627/0004",
+      "HOA-I/2627/0005",
+      "HOA-I/2627/0006",
+      "HOA-I/2627/0007",
+      "HOA-I/2627/0008",
+      "HOA-I/2627/0009",
+      "HOA-I/2627/0010",
     ]);
 
     const nextFy = await withTenantTx(orgAId, (tx) =>
@@ -439,7 +439,7 @@ describe("Phase 4.1a Masters, GST seeding, FY sequences, idempotency & RLS (quad
         documentDate: "2027-04-01",
       }),
     );
-    expect(nextFy.documentNumber).toBe("INV/27-28/0001");
+    expect(nextFy.documentNumber).toBe("HOA-I/2728/0001");
 
     const opening = await withTenantTx(orgAId, (tx) =>
       allocateDocumentNumber(tx, {

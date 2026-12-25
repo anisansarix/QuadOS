@@ -346,7 +346,7 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
     const idemKey = `inv-post-${runSuffix}`;
     const firstPost = await postSalesInvoice(ownerACtx, draftInv.id, idemKey);
     expect(firstPost.replayed).toBe(false);
-    expect(firstPost.result.invoiceNumber).toBe("INV/26-27/0001");
+    expect(firstPost.result.invoiceNumber).toBe("AMD-I/2627/0001");
     postedMixedJournalId = firstPost.result.journalEntryId;
 
     const inv = await getInvoiceById(ownerACtx, draftInv.id);
@@ -389,7 +389,7 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
     // Idempotent replay
     const replay = await postSalesInvoice(ownerACtx, draftInv.id, idemKey);
     expect(replay.replayed).toBe(true);
-    expect(replay.result.invoiceNumber).toBe("INV/26-27/0001");
+    expect(replay.result.invoiceNumber).toBe("AMD-I/2627/0001");
   });
 
   it("2. Inter-state Service Invoice + Payment Receipt with manual 194J TDS (10%) settles AR cleanly", async () => {
@@ -436,7 +436,7 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
     const settledInv = await getInvoiceById(ownerACtx, draft.id);
     expect(settledInv.paymentStatus).toBe("PAID");
     expect(settledInv.balanceDue).toBe("0.0000");
-    expect(posted.result.invoiceNumber).toBe("INV/26-27/0002");
+    expect(posted.result.invoiceNumber).toBe("AMD-I/2627/0002");
 
     // Overpayment rejected
     await expect(

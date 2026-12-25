@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
@@ -232,8 +232,36 @@ export async function updateDraftPurchaseBill(
 
     let totalsUpdate: Partial<typeof purchaseBills.$inferInsert> = {};
     let nextGrandTotal = toDecimal(existing.grandTotal);
+    const posChanged =
+      input.placeOfSupplyStateCode !== undefined &&
+      input.placeOfSupplyStateCode !== existing.placeOfSupplyStateCode;
 
-    if (input.lines) {
+    if (input.lines || posChanged) {
+      const linesToCalculate =
+        input.lines ??
+        (
+          await tx
+            .select()
+            .from(purchaseBillLines)
+            .where(
+              and(
+                eq(purchaseBillLines.organizationId, ctx.organizationId),
+                eq(purchaseBillLines.purchaseBillId, billId),
+              ),
+            )
+            .orderBy(asc(purchaseBillLines.lineNumber))
+        ).map((l) => ({
+          itemId: l.itemId,
+          itemType: l.itemType as "GOODS" | "SERVICE",
+          warehouseId: l.warehouseId,
+          description: l.description,
+          hsnSacCode: l.hsnSacCode,
+          unitOfMeasure: l.unitOfMeasure,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          discountAmount: l.discountAmount,
+          taxRateId: l.taxRateId,
+        }));
       const pos = input.placeOfSupplyStateCode ?? existing.placeOfSupplyStateCode;
       const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
         organizationId: ctx.organizationId,
@@ -241,7 +269,7 @@ export async function updateDraftPurchaseBill(
         vendorStateCode: existing.vendorStateCode,
         placeOfSupplyStateCode: pos,
         roundingMode: existing.roundingMode as RoundingMode,
-        lines: input.lines,
+        lines: linesToCalculate,
       });
 
       await tx

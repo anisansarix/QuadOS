@@ -10,7 +10,12 @@ import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
 import { companies, glAccounts } from "@/server/db/schema";
-import { ConflictError, getPgErrorCode, NotFoundError } from "@/server/http/errors";
+import {
+  ConflictError,
+  getPgErrorCode,
+  NotFoundError,
+  ValidationError,
+} from "@/server/http/errors";
 
 export async function listGlAccounts(ctx: TenantContext, query: ListGlAccountsQuery = {}) {
   authorize(ctx, "accounting:read");
@@ -33,6 +38,9 @@ export async function createGlAccount(
   requestId?: string,
 ) {
   authorize(ctx, "accounting:write");
+  if (input.isPaymentAccount && input.accountType !== "ASSET") {
+    throw new ValidationError("Only ASSET accounts can be marked as Cash/Bank payment accounts");
+  }
   try {
     return await withTenantTx(ctx.organizationId, async (tx) => {
       const [company] = await tx
@@ -53,6 +61,7 @@ export async function createGlAccount(
           code: input.code,
           name: input.name,
           accountType: input.accountType,
+          isPaymentAccount: input.isPaymentAccount ?? false,
           isSystem: false,
           isActive: input.isActive,
         })
@@ -101,6 +110,18 @@ export async function updateGlAccount(
       if (input.isActive === false) {
         throw new ConflictError("Cannot deactivate a system GL account");
       }
+      if (
+        input.isPaymentAccount === false &&
+        (existing.systemRole === "CASH" || existing.systemRole === "BANK")
+      ) {
+        throw new ConflictError("Cannot unmark system CASH or BANK accounts as payment accounts");
+      }
+    }
+
+    const nextAccountType = input.accountType ?? existing.accountType;
+    const nextIsPaymentAccount = input.isPaymentAccount ?? existing.isPaymentAccount;
+    if (nextIsPaymentAccount && nextAccountType !== "ASSET") {
+      throw new ValidationError("Only ASSET accounts can be marked as Cash/Bank payment accounts");
     }
 
     const [updated] = await tx
@@ -108,6 +129,9 @@ export async function updateGlAccount(
       .set({
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.accountType !== undefined ? { accountType: input.accountType } : {}),
+        ...(input.isPaymentAccount !== undefined
+          ? { isPaymentAccount: input.isPaymentAccount }
+          : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         updatedAt: new Date(),
       })

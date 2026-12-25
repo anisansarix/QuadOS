@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import type { IndianStateCode } from "@/lib/india";
@@ -193,9 +193,12 @@ export async function updateSalesOrder(
     }
 
     let totalsUpdate: Partial<typeof salesOrders.$inferInsert> = {};
-    if (input.lines) {
+    const posChanged =
+      input.placeOfSupplyStateCode !== undefined &&
+      input.placeOfSupplyStateCode !== existing.placeOfSupplyStateCode;
+    if (input.lines || posChanged) {
       if (existing.status !== "DRAFT") {
-        throw new ConflictError("Only DRAFT sales orders can edit line items");
+        throw new ConflictError("Only DRAFT sales orders can edit line items or place of supply");
       }
       const { branch } = await resolvePartyBranchCompany(tx, {
         organizationId: ctx.organizationId,
@@ -203,14 +206,38 @@ export async function updateSalesOrder(
         branchId: existing.branchId,
         customerId: existing.customerId,
       });
-      const pos = existing.placeOfSupplyStateCode;
+      const linesToCalculate =
+        input.lines ??
+        (
+          await tx
+            .select()
+            .from(salesOrderLines)
+            .where(
+              and(
+                eq(salesOrderLines.organizationId, ctx.organizationId),
+                eq(salesOrderLines.salesOrderId, salesOrderId),
+              ),
+            )
+            .orderBy(asc(salesOrderLines.lineNumber))
+        ).map((l) => ({
+          itemId: l.itemId,
+          itemType: l.itemType as "GOODS" | "SERVICE",
+          description: l.description,
+          hsnSacCode: l.hsnSacCode,
+          unitOfMeasure: l.unitOfMeasure,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          discountAmount: l.discountAmount,
+          taxRateId: l.taxRateId,
+        }));
+      const pos = input.placeOfSupplyStateCode ?? existing.placeOfSupplyStateCode;
       const { resolvedLines, totals } = await resolveAndCalculateSalesLines(tx, {
         organizationId: ctx.organizationId,
         companyId: existing.companyId,
         supplierStateCode: branch.stateCode,
         placeOfSupplyStateCode: pos,
         roundingMode: existing.roundingMode as RoundingMode,
-        lines: input.lines,
+        lines: linesToCalculate,
       });
 
       await tx

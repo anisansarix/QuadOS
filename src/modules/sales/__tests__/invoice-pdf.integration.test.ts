@@ -257,7 +257,7 @@ describe("Phase 4.2b PDF settings & binary GST invoice PDF (quados_test)", () =>
 
   it("2. generates valid %PDF- binary for Org A and rejects cross-tenant access from Org B", async () => {
     const { buffer, filename } = await generateSalesInvoicePdf(ownerACtx, invoiceAId);
-    expect(filename).toBe("INV-26-27-0001.pdf");
+    expect(filename).toBe("HOA-I-2627-0001.pdf");
     expect(buffer.byteLength).toBeGreaterThan(2048);
     expect(buffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
 

@@ -25,6 +25,7 @@ export interface GlAccountRow {
   name: string;
   accountType: string;
   systemRole: string | null;
+  isPaymentAccount: boolean;
   isSystem: boolean;
   isActive: boolean;
 }
@@ -47,6 +48,7 @@ export function GlAccountsClient({
   const [accountType, setAccountType] = useState<
     "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE"
   >("EXPENSE");
+  const [isPaymentAccount, setIsPaymentAccount] = useState(false);
   const [isActive, setIsActive] = useState(true);
 
   const [message, setMessage] = useState<{ type: "success" | "destructive"; text: string } | null>(
@@ -64,6 +66,7 @@ export function GlAccountsClient({
     setCode("");
     setName("");
     setAccountType("EXPENSE");
+    setIsPaymentAccount(false);
     setIsActive(true);
   }
 
@@ -72,6 +75,7 @@ export function GlAccountsClient({
     setCode(acct.code);
     setName(acct.name);
     setAccountType(acct.accountType as "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE");
+    setIsPaymentAccount(acct.isPaymentAccount);
     setIsActive(acct.isActive);
     setMessage(null);
   }
@@ -88,13 +92,20 @@ export function GlAccountsClient({
       const bodyPayload = editing
         ? {
             name,
-            ...(editing.isSystem ? {} : { accountType, isActive }),
+            ...(editing.isSystem
+              ? {}
+              : {
+                  accountType,
+                  isPaymentAccount: accountType === "ASSET" ? isPaymentAccount : false,
+                  isActive,
+                }),
           }
         : {
             companyId,
             code,
             name,
             accountType,
+            isPaymentAccount: accountType === "ASSET" ? isPaymentAccount : false,
             isActive,
           };
 
@@ -171,6 +182,7 @@ export function GlAccountsClient({
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{acct.name}</span>
                       {acct.isSystem ? <Badge variant="secondary">System</Badge> : null}
+                      {acct.isPaymentAccount ? <Badge variant="outline">Payment</Badge> : null}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -239,11 +251,12 @@ export function GlAccountsClient({
                   id="gl-type"
                   disabled={Boolean(editing?.isSystem)}
                   value={accountType}
-                  onChange={(e) =>
-                    setAccountType(
-                      e.target.value as "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE",
-                    )
-                  }
+                  onChange={(e) => {
+                    const nextType = e.target.value as
+                      "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE";
+                    setAccountType(nextType);
+                    if (nextType !== "ASSET") setIsPaymentAccount(false);
+                  }}
                 >
                   <option value="ASSET">Asset</option>
                   <option value="LIABILITY">Liability</option>
@@ -252,17 +265,34 @@ export function GlAccountsClient({
                   <option value="EXPENSE">Expense</option>
                 </Select>
               </div>
-              <div className="flex items-center justify-between gap-4 sm:col-span-3">
-                <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
-                  <input
-                    type="checkbox"
-                    checked={editing?.isSystem ? true : isActive}
-                    disabled={Boolean(editing?.isSystem)}
-                    onChange={(e) => setIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-[var(--q-border)]"
-                  />
-                  Active
-                </label>
+              <div className="flex flex-wrap items-center justify-between gap-4 sm:col-span-3">
+                <div className="flex flex-wrap items-center gap-5">
+                  <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
+                    <input
+                      type="checkbox"
+                      checked={editing?.isSystem ? true : isActive}
+                      disabled={Boolean(editing?.isSystem)}
+                      onChange={(e) => setIsActive(e.target.checked)}
+                      className="h-4 w-4 rounded border-[var(--q-border)]"
+                    />
+                    Active
+                  </label>
+                  {accountType === "ASSET" ? (
+                    <label className="flex items-center gap-2 text-sm text-[var(--q-ink)]">
+                      <input
+                        type="checkbox"
+                        checked={isPaymentAccount}
+                        disabled={Boolean(
+                          editing?.isSystem &&
+                          (editing.systemRole === "CASH" || editing.systemRole === "BANK"),
+                        )}
+                        onChange={(e) => setIsPaymentAccount(e.target.checked)}
+                        className="h-4 w-4 rounded border-[var(--q-border)]"
+                      />
+                      Payment Account (Cash/Bank)
+                    </label>
+                  ) : null}
+                </div>
                 <div className="flex gap-2">
                   {editing ? (
                     <Button type="button" variant="outline" onClick={resetForm}>

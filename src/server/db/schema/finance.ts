@@ -52,6 +52,7 @@ export const glAccounts = pgTable(
     name: text("name").notNull(),
     accountType: text("account_type").notNull(),
     systemRole: text("system_role"),
+    isPaymentAccount: boolean("is_payment_account").notNull().default(false),
     isSystem: boolean("is_system").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -80,6 +81,10 @@ export const glAccounts = pgTable(
     check(
       "gl_accounts_type_check",
       sql`${table.accountType} IN ('ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE')`,
+    ),
+    check(
+      "gl_accounts_payment_asset_check",
+      sql`NOT ${table.isPaymentAccount} OR ${table.accountType} = 'ASSET'`,
     ),
   ],
 );

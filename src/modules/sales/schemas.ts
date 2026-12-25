@@ -71,6 +71,7 @@ export const createSalesOrderSchema = z.object({
 export const updateSalesOrderSchema = z.object({
   expectedDeliveryDate: isoDateSchema.nullable().optional(),
   status: z.enum(["DRAFT", "CONFIRMED", "CANCELLED"]).optional(),
+  placeOfSupplyStateCode: indianStateCodeSchema.optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
   terms: z.string().trim().max(1000).nullable().optional(),
   lines: z.array(salesLineInputSchema).min(1).optional(),

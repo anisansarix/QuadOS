@@ -25,6 +25,15 @@ export const slugSchema = z
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug must be lowercase alphanumeric with hyphens");
 
+export const branchCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(
+    /^[A-Z0-9]{2,4}$/,
+    "Branch code must be 2–4 uppercase alphanumeric characters (e.g., HO, SRT, MUM1)",
+  );
+
 export const onboardOrganizationSchema = z
   .object({
     organizationName: z.string().trim().min(2).max(120),
@@ -39,7 +48,7 @@ export const onboardOrganizationSchema = z
     }),
     branch: z.object({
       name: z.string().trim().min(2).max(120).default("Head Office"),
-      code: z.string().trim().toUpperCase().min(1).max(20).default("HO"),
+      code: branchCodeSchema.default("HO"),
       stateCode: indianStateCodeSchema,
       gstin: z.string().trim().nullable().optional(),
       addressLine1: z.string().trim().max(200).nullable().optional(),
@@ -104,7 +113,7 @@ export const createBranchSchema = z
   .object({
     companyId: uuidSchema,
     name: z.string().trim().min(2).max(120),
-    code: z.string().trim().toUpperCase().min(1).max(20),
+    code: branchCodeSchema,
     stateCode: indianStateCodeSchema,
     gstin: z.string().trim().nullable().optional(),
     addressLine1: z.string().trim().max(200).nullable().optional(),
@@ -130,7 +139,7 @@ export const createBranchSchema = z
 export const updateBranchSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
-    code: z.string().trim().toUpperCase().min(1).max(20).optional(),
+    code: branchCodeSchema.optional(),
     stateCode: indianStateCodeSchema.optional(),
     gstin: z.string().trim().nullable().optional(),
     addressLine1: z.string().trim().max(200).nullable().optional(),
@@ -157,7 +166,7 @@ export const updateWarehouseSchema = z
   .object({
     branchId: uuidSchema.nullable().optional(),
     name: z.string().trim().min(2).max(120).optional(),
-    code: z.string().trim().toUpperCase().min(1).max(20).optional(),
+    code: branchCodeSchema.optional(),
     isDefault: z.boolean().optional(),
     isActive: z.boolean().optional(),
   })

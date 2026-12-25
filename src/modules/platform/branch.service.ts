@@ -6,7 +6,7 @@ import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
-import { branches, companies } from "@/server/db/schema";
+import { branches, companies, documentSequences } from "@/server/db/schema";
 import {
   ConflictError,
   getPgErrorCode,
@@ -130,6 +130,26 @@ export async function updateBranch(
 
       if (!existing) {
         throw new NotFoundError("Branch not found");
+      }
+
+      if (input.code !== undefined && input.code !== existing.code) {
+        const [existingSeq] = await tx
+          .select({ id: documentSequences.id })
+          .from(documentSequences)
+          .where(
+            and(
+              eq(documentSequences.organizationId, ctx.organizationId),
+              eq(documentSequences.companyId, existing.companyId),
+              eq(documentSequences.branchId, existing.id),
+            ),
+          )
+          .limit(1);
+
+        if (existingSeq) {
+          throw new ConflictError(
+            "Cannot change branch code after statutory documents have been issued for this branch",
+          );
+        }
       }
 
       const nextStateCode = input.stateCode ?? existing.stateCode;

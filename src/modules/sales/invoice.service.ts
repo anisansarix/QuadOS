@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
@@ -210,13 +210,41 @@ export async function updateDraftInvoice(
     });
 
     let totalsUpdate: Partial<typeof salesInvoices.$inferInsert> = {};
-    if (input.lines) {
+    const posChanged =
+      input.placeOfSupplyStateCode !== undefined &&
+      input.placeOfSupplyStateCode !== existing.placeOfSupplyStateCode;
+    if (input.lines || posChanged) {
       const { branch } = await resolvePartyBranchCompany(tx, {
         organizationId: ctx.organizationId,
         companyId: existing.companyId,
         branchId: existing.branchId,
         customerId: existing.customerId,
       });
+      const linesToCalculate =
+        input.lines ??
+        (
+          await tx
+            .select()
+            .from(salesInvoiceLines)
+            .where(
+              and(
+                eq(salesInvoiceLines.organizationId, ctx.organizationId),
+                eq(salesInvoiceLines.salesInvoiceId, invoiceId),
+              ),
+            )
+            .orderBy(asc(salesInvoiceLines.lineNumber))
+        ).map((l) => ({
+          itemId: l.itemId,
+          itemType: l.itemType as "GOODS" | "SERVICE",
+          warehouseId: l.warehouseId,
+          description: l.description,
+          hsnSacCode: l.hsnSacCode,
+          unitOfMeasure: l.unitOfMeasure,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          discountAmount: l.discountAmount,
+          taxRateId: l.taxRateId,
+        }));
       const pos = input.placeOfSupplyStateCode ?? existing.placeOfSupplyStateCode;
       const { resolvedLines, totals } = await resolveAndCalculateSalesLines(tx, {
         organizationId: ctx.organizationId,
@@ -224,7 +252,7 @@ export async function updateDraftInvoice(
         supplierStateCode: branch.stateCode,
         placeOfSupplyStateCode: pos,
         roundingMode: existing.roundingMode as RoundingMode,
-        lines: input.lines,
+        lines: linesToCalculate,
       });
 
       await tx

@@ -141,7 +141,12 @@ export async function recordPaymentReceipt(
         let depositAccountId = input.depositAccountId;
         if (depositAccountId) {
           const [acct] = await tx
-            .select({ id: glAccounts.id })
+            .select({
+              id: glAccounts.id,
+              isActive: glAccounts.isActive,
+              isPaymentAccount: glAccounts.isPaymentAccount,
+              accountType: glAccounts.accountType,
+            })
             .from(glAccounts)
             .where(
               and(
@@ -152,6 +157,11 @@ export async function recordPaymentReceipt(
             )
             .limit(1);
           if (!acct) throw new NotFoundError("Deposit GL account not found in company");
+          if (!acct.isActive || !acct.isPaymentAccount || acct.accountType !== "ASSET") {
+            throw new ValidationError(
+              "Deposit account must be an active Cash or Bank payment account",
+            );
+          }
         } else {
           depositAccountId = glMap.get(input.paymentMode === "CASH" ? "CASH" : "BANK")!;
         }

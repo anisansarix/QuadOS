@@ -437,7 +437,7 @@ describe("Phase 4.4a Opening Balances & Reports integrity (quados_test as quados
       ],
     });
     const postedInv1 = await postSalesInvoice(ownerACtx, inv1.id, `rep-inv1-${runSuffix}`);
-    expect(postedInv1.result.invoiceNumber).toBe("INV/26-27/0001"); // OB never consumed INV!
+    expect(postedInv1.result.invoiceNumber).toBe("AMD-I/2627/0001"); // OB never consumed invoice seq!
 
     // Credit Note (non-restocking, price adjustment) against inv1
     const cn1 = await createDraftCreditNote(ownerACtx, {

@@ -168,6 +168,7 @@ export const createGlAccountSchema = z.object({
   code: z.string().trim().toUpperCase().min(1).max(20),
   name: z.string().trim().min(2).max(120),
   accountType: accountTypeSchema,
+  isPaymentAccount: z.boolean().optional(),
   isActive: z.boolean().default(true),
 });
 
@@ -175,6 +176,7 @@ export const updateGlAccountSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
     accountType: accountTypeSchema.optional(),
+    isPaymentAccount: z.boolean().optional(),
     isActive: z.boolean().optional(),
   })
   .refine((d) => Object.keys(d).length > 0, "At least one field must be provided");

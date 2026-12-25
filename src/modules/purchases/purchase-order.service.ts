@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 import type { RoundingMode } from "@/lib/gst";
 import type { IndianStateCode } from "@/lib/india";
@@ -217,10 +217,39 @@ export async function updatePurchaseOrder(
     });
 
     let totalsUpdate: Partial<typeof purchaseOrders.$inferInsert> = {};
-    if (input.lines) {
+    const posChanged =
+      input.placeOfSupplyStateCode !== undefined &&
+      input.placeOfSupplyStateCode !== existing.placeOfSupplyStateCode;
+    if (input.lines || posChanged) {
       if (existing.status !== "DRAFT") {
-        throw new ConflictError("Only DRAFT purchase orders can edit line items");
+        throw new ConflictError(
+          "Only DRAFT purchase orders can edit line items or place of supply",
+        );
       }
+      const linesToCalculate =
+        input.lines ??
+        (
+          await tx
+            .select()
+            .from(purchaseOrderLines)
+            .where(
+              and(
+                eq(purchaseOrderLines.organizationId, ctx.organizationId),
+                eq(purchaseOrderLines.purchaseOrderId, purchaseOrderId),
+              ),
+            )
+            .orderBy(asc(purchaseOrderLines.lineNumber))
+        ).map((l) => ({
+          itemId: l.itemId,
+          itemType: l.itemType as "GOODS" | "SERVICE",
+          description: l.description,
+          hsnSacCode: l.hsnSacCode,
+          unitOfMeasure: l.unitOfMeasure,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          discountAmount: l.discountAmount,
+          taxRateId: l.taxRateId,
+        }));
       const pos = input.placeOfSupplyStateCode ?? existing.placeOfSupplyStateCode;
       const { resolvedLines, totals } = await resolveAndCalculatePurchaseLines(tx, {
         organizationId: ctx.organizationId,
@@ -228,7 +257,7 @@ export async function updatePurchaseOrder(
         vendorStateCode: existing.vendorStateCode,
         placeOfSupplyStateCode: pos,
         roundingMode: existing.roundingMode as RoundingMode,
-        lines: input.lines,
+        lines: linesToCalculate,
       });
 
       await tx

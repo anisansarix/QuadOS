@@ -95,6 +95,7 @@ export async function seedCompanyDefaults(
         name: acct.name,
         accountType: acct.accountType,
         systemRole: acct.systemRole,
+        isPaymentAccount: acct.systemRole === "CASH" || acct.systemRole === "BANK",
         isSystem: true,
         isActive: true,
       })),
