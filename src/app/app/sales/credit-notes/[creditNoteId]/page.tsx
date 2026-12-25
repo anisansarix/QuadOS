@@ -2,9 +2,10 @@ import { notFound, redirect } from "next/navigation";
 
 import { CreditNoteDetailClient } from "@/app/app/sales/credit-notes/[creditNoteId]/CreditNoteDetailClient";
 import type { SerializedComplianceStatus } from "@/components/compliance/DocumentCompliancePanel";
+import { toDecimal } from "@/lib/money";
 import { getDocumentComplianceStatus } from "@/modules/compliance";
-import { listParties } from "@/modules/masters";
-import { getCreditNoteById, getInvoiceById } from "@/modules/sales";
+import { listGlAccounts, listParties } from "@/modules/masters";
+import { getCreditNoteById, getInvoiceById, listInvoices } from "@/modules/sales";
 import { getServerSession, requireTenantContext } from "@/server/auth/context";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,8 @@ export default async function CreditNoteDetailPage({
     notFound();
   }
 
-  const [parties, parentInvoice, compliance] = await Promise.all([
+  const canReadAccounting = ctx.permissions.includes("accounting:read");
+  const [parties, parentInvoice, compliance, customerInvoices, glAccounts] = await Promise.all([
     listParties(ctx, { companyId: note.companyId }),
     getInvoiceById(ctx, note.salesInvoiceId).catch(() => null),
     note.status === "POSTED"
@@ -38,7 +40,34 @@ export default async function CreditNoteDetailPage({
           documentId: note.id,
         })
       : Promise.resolve(null),
+    note.status === "POSTED" && toDecimal(note.availableCreditAmount).gt(0)
+      ? listInvoices(ctx, {
+          companyId: note.companyId,
+          customerId: note.customerId,
+          status: "POSTED",
+        })
+      : Promise.resolve([]),
+    note.status === "POSTED" && toDecimal(note.availableCreditAmount).gt(0) && canReadAccounting
+      ? listGlAccounts(ctx, { companyId: note.companyId, accountType: "ASSET" })
+      : Promise.resolve([]),
   ]);
+
+  const openInvoices = customerInvoices
+    .filter((inv) => toDecimal(inv.balanceDue).gt(0))
+    .map((inv) => ({
+      id: inv.id,
+      invoiceNumber: inv.invoiceNumber ?? inv.id,
+      invoiceDate: inv.invoiceDate,
+      balanceDue: inv.balanceDue,
+    }));
+
+  const paymentAccounts = glAccounts
+    .filter((acct) => acct.isActive && acct.isPaymentAccount)
+    .map((acct) => ({
+      id: acct.id,
+      code: acct.code,
+      name: acct.name,
+    }));
 
   const serializedCompliance: SerializedComplianceStatus | null = compliance
     ? {
@@ -86,9 +115,23 @@ export default async function CreditNoteDetailPage({
 
   return (
     <CreditNoteDetailClient
-      creditNote={note}
-      customerName={customer?.name ?? "Customer"}
+      creditNote={{
+        ...note,
+        applications: note.applications.map((a) => ({
+          id: a.id,
+          applicationType: a.applicationType,
+          targetSalesInvoiceId: a.targetSalesInvoiceId,
+          applicationDate: a.applicationDate,
+          amount: a.amount,
+          paymentMode: a.paymentMode,
+          referenceNumber: a.referenceNumber,
+          notes: a.notes,
+        })),
+      }}
+      customerName={note.customerName ?? customer?.name ?? "Customer"}
       parentInvoiceNumber={parentInvoice?.invoiceNumber ?? null}
+      openInvoices={openInvoices}
+      paymentAccounts={paymentAccounts}
       complianceStatus={serializedCompliance}
       canPost={ctx.permissions.includes("sales:post")}
     />

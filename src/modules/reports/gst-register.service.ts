@@ -102,8 +102,10 @@ export async function getGstSalesRegister(
       .select({
         creditNoteNumber: creditNotes.creditNoteNumber,
         creditNoteDate: creditNotes.creditNoteDate,
-        customerName: parties.name,
-        customerGstin: parties.gstin,
+        customerName: creditNotes.customerName,
+        customerGstin: creditNotes.customerGstin,
+        partyNameFallback: parties.name,
+        partyGstinFallback: parties.gstin,
         placeOfSupplyStateCode: creditNotes.placeOfSupplyStateCode,
         supplyType: creditNotes.supplyType,
         totalTaxable: creditNotes.totalTaxable,
@@ -212,14 +214,17 @@ export async function getGstSalesRegister(
     }
 
     for (const cn of cns) {
-      const hasGstin = Boolean(cn.customerGstin && cn.customerGstin.trim().length > 0);
+      const effectiveCustomerName = cn.customerName ?? cn.partyNameFallback;
+      const effectiveCustomerGstin =
+        cn.customerName !== null ? cn.customerGstin : cn.partyGstinFallback;
+      const hasGstin = Boolean(effectiveCustomerGstin && effectiveCustomerGstin.trim().length > 0);
       rows.push({
         documentType: "CREDIT_NOTE",
         documentNumber: cn.creditNoteNumber ?? "",
         documentDate: cn.creditNoteDate,
         category: hasGstin ? "CDNR" : "CDNUR",
-        customerName: cn.customerName,
-        customerGstin: cn.customerGstin,
+        customerName: effectiveCustomerName,
+        customerGstin: effectiveCustomerGstin,
         placeOfSupplyStateCode: cn.placeOfSupplyStateCode,
         supplyType: cn.supplyType,
         taxableAmount: toDecimal(cn.totalTaxable).negated().toFixed(MONEY_SCALE),
@@ -390,8 +395,10 @@ export async function getGstPurchaseRegister(
       .select({
         debitNoteNumber: debitNotes.debitNoteNumber,
         debitNoteDate: debitNotes.debitNoteDate,
-        vendorName: parties.name,
-        vendorGstin: parties.gstin,
+        vendorName: debitNotes.vendorName,
+        vendorGstin: debitNotes.vendorGstin,
+        partyNameFallback: parties.name,
+        partyGstinFallback: parties.gstin,
         placeOfSupplyStateCode: debitNotes.placeOfSupplyStateCode,
         supplyType: debitNotes.supplyType,
         totalTaxable: debitNotes.totalTaxable,
@@ -486,14 +493,16 @@ export async function getGstPurchaseRegister(
     }
 
     for (const dn of dns) {
+      const effectiveVendorName = dn.vendorName ?? dn.partyNameFallback;
+      const effectiveVendorGstin = dn.vendorName !== null ? dn.vendorGstin : dn.partyGstinFallback;
       rows.push({
         documentType: "DEBIT_NOTE",
         documentNumber: dn.debitNoteNumber ?? "",
         documentDate: dn.debitNoteDate,
         vendorBillNumber: null,
         vendorBillDate: null,
-        vendorName: dn.vendorName,
-        vendorGstin: dn.vendorGstin,
+        vendorName: effectiveVendorName,
+        vendorGstin: effectiveVendorGstin,
         placeOfSupplyStateCode: dn.placeOfSupplyStateCode,
         supplyType: dn.supplyType,
         taxableAmount: toDecimal(dn.totalTaxable).negated().toFixed(MONEY_SCALE),

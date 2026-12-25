@@ -20,6 +20,7 @@ import {
 import type { HsnSummaryRow } from "@/lib/gst";
 import { authUsers } from "@/server/db/schema/auth";
 import { companies } from "@/server/db/schema/companies";
+import { glAccounts } from "@/server/db/schema/finance";
 import { journalEntries } from "@/server/db/schema/ledger";
 import { items, parties, taxRates } from "@/server/db/schema/masters";
 import { organizations } from "@/server/db/schema/organizations";
@@ -375,6 +376,16 @@ export const debitNotes = pgTable(
     totalTax: numeric("total_tax", { precision: 18, scale: 4 }).notNull().default("0.0000"),
     roundOff: numeric("round_off", { precision: 18, scale: 4 }).notNull().default("0.0000"),
     grandTotal: numeric("grand_total", { precision: 18, scale: 4 }).notNull().default("0.0000"),
+    appliedAmount: numeric("applied_amount", { precision: 18, scale: 4 })
+      .notNull()
+      .default("0.0000"),
+    availableCreditAmount: numeric("available_credit_amount", { precision: 18, scale: 4 })
+      .notNull()
+      .default("0.0000"),
+    vendorName: text("vendor_name"),
+    vendorGstin: text("vendor_gstin"),
+    branchGstin: text("branch_gstin"),
+    branchStateCode: char("branch_state_code", { length: 2 }),
     hsnSummary: jsonb("hsn_summary")
       .$type<HsnSummaryRow[]>()
       .notNull()
@@ -426,6 +437,10 @@ export const debitNotes = pgTable(
     }).onDelete("restrict"),
     index("debit_notes_org_bill_idx").on(table.organizationId, table.purchaseBillId),
     check("debit_notes_status_check", sql`${table.status} IN ('DRAFT', 'POSTED')`),
+    check(
+      "debit_notes_credit_amounts_check",
+      sql`${table.appliedAmount} >= 0 AND ${table.availableCreditAmount} >= 0`,
+    ),
   ],
 );
 
@@ -439,6 +454,7 @@ export const debitNoteLines = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "restrict" }),
     debitNoteId: uuid("debit_note_id").notNull(),
+    purchaseBillLineId: uuid("purchase_bill_line_id"),
     lineNumber: smallint("line_number").notNull(),
     itemId: uuid("item_id"),
     itemType: text("item_type").notNull(),
@@ -473,6 +489,12 @@ export const debitNoteLines = pgTable(
       foreignColumns: [debitNotes.organizationId, debitNotes.id],
     }).onDelete("cascade"),
     foreignKey({
+      name: "debit_note_lines_org_bill_line_fk",
+      columns: [table.organizationId, table.purchaseBillLineId],
+      foreignColumns: [purchaseBillLines.organizationId, purchaseBillLines.id],
+    }).onDelete("restrict"),
+    index("debit_note_lines_org_bill_line_idx").on(table.organizationId, table.purchaseBillLineId),
+    foreignKey({
       name: "debit_note_lines_org_item_fk",
       columns: [table.organizationId, table.itemId],
       foreignColumns: [items.organizationId, items.id],
@@ -485,6 +507,80 @@ export const debitNoteLines = pgTable(
   ],
 );
 
+export const debitNoteApplications = pgTable(
+  "debit_note_applications",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    companyId: uuid("company_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    debitNoteId: uuid("debit_note_id").notNull(),
+    applicationType: text("application_type").notNull(),
+    targetPurchaseBillId: uuid("target_purchase_bill_id"),
+    refundAccountId: uuid("refund_account_id"),
+    paymentMode: text("payment_mode"),
+    referenceNumber: text("reference_number"),
+    applicationDate: date("application_date").notNull(),
+    amount: numeric("amount", { precision: 18, scale: 4 }).notNull(),
+    journalEntryId: uuid("journal_entry_id"),
+    notes: text("notes"),
+    createdByUserId: uuid("created_by_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("dn_applications_org_id_unique").on(table.organizationId, table.id),
+    foreignKey({
+      name: "dn_applications_org_company_fk",
+      columns: [table.organizationId, table.companyId],
+      foreignColumns: [companies.organizationId, companies.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "dn_applications_org_branch_fk",
+      columns: [table.organizationId, table.branchId],
+      foreignColumns: [branches.organizationId, branches.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "dn_applications_org_note_fk",
+      columns: [table.organizationId, table.debitNoteId],
+      foreignColumns: [debitNotes.organizationId, debitNotes.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "dn_applications_org_bill_fk",
+      columns: [table.organizationId, table.targetPurchaseBillId],
+      foreignColumns: [purchaseBills.organizationId, purchaseBills.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "dn_applications_org_refund_acct_fk",
+      columns: [table.organizationId, table.refundAccountId],
+      foreignColumns: [glAccounts.organizationId, glAccounts.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "dn_applications_org_journal_fk",
+      columns: [table.organizationId, table.journalEntryId],
+      foreignColumns: [journalEntries.organizationId, journalEntries.id],
+    }).onDelete("restrict"),
+    index("dn_applications_org_note_idx").on(table.organizationId, table.debitNoteId),
+    index("dn_applications_org_bill_idx").on(table.organizationId, table.targetPurchaseBillId),
+    check("dn_applications_type_check", sql`${table.applicationType} IN ('BILL_OFFSET', 'REFUND')`),
+    check(
+      "dn_applications_mode_check",
+      sql`${table.paymentMode} IS NULL OR ${table.paymentMode} IN ('BANK_TRANSFER', 'UPI', 'CHEQUE', 'CASH', 'CARD', 'OTHER')`,
+    ),
+    check("dn_applications_amount_check", sql`${table.amount} > 0`),
+    check(
+      "dn_applications_target_exclusivity_check",
+      sql`(${table.applicationType} = 'BILL_OFFSET' AND ${table.targetPurchaseBillId} IS NOT NULL AND ${table.refundAccountId} IS NULL) OR (${table.applicationType} = 'REFUND' AND ${table.refundAccountId} IS NOT NULL AND ${table.targetPurchaseBillId} IS NULL)`,
+    ),
+  ],
+);
+
 export type PurchaseOrder = typeof purchaseOrders.$inferSelect;
 export type PurchaseBill = typeof purchaseBills.$inferSelect;
 export type DebitNote = typeof debitNotes.$inferSelect;
+export type DebitNoteApplication = typeof debitNoteApplications.$inferSelect;

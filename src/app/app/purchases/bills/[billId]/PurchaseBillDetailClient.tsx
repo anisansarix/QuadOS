@@ -343,7 +343,13 @@ export function PurchaseBillDetailClient({
           reason: dnReason.trim(),
           returnStockItems: dnReturnStock,
           warehouseId: dnReturnStock ? dnWarehouseId || null : bill.warehouseId,
-          lines: toSalesLinePayload(dnLines),
+          lines: toSalesLinePayload(dnLines).map((line, idx) => ({
+            purchaseBillLineId: dnLines[idx]!.key.replace(/^dn-/, ""),
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            discountAmount: line.discountAmount,
+            description: line.description,
+          })),
         }),
       });
       const json = (await res.json()) as {
@@ -405,11 +411,25 @@ export function PurchaseBillDetailClient({
               Record Payment Made
             </Button>
           ) : null}
-          {isPosted && hasBalance && canWrite ? (
+          {isPosted && canWrite ? (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
+                setDnLines(
+                  bill.lines.map((l) => ({
+                    key: `dn-${l.id}`,
+                    itemId: l.itemId ?? "",
+                    itemType: l.itemType === "SERVICE" ? "SERVICE" : "GOODS",
+                    description: l.description,
+                    hsnSacCode: l.hsnSacCode,
+                    unitOfMeasure: l.unitOfMeasure,
+                    quantity: String(Number(l.quantity)),
+                    unitPrice: Number(l.unitPrice).toFixed(2),
+                    discountAmount: Number(l.discountAmount).toFixed(2),
+                    taxRateId: l.taxRateId ?? "",
+                  })),
+                );
                 setShowDebitNoteForm((v) => !v);
                 setShowPaymentForm(false);
               }}

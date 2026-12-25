@@ -447,8 +447,7 @@ describe("Phase 4.4a Opening Balances & Reports integrity (quados_test as quados
       restockItems: false,
       lines: [
         {
-          itemId: goodsItemId,
-          itemType: "GOODS",
+          salesInvoiceLineId: inv1.lines[0]!.id,
           quantity: "1",
           unitPrice: "100.0000",
           discountAmount: "0.0000",

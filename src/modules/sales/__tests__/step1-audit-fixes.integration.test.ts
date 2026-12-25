@@ -354,14 +354,14 @@ describe("Step 1 audit fixes (B1 multi-branch sequences, draft POS recalc, depos
       creditNoteDate: "2026-05-04",
       reason: "HO partial return",
       restockItems: false,
-      lines: [line],
+      lines: [{ salesInvoiceLineId: invHoDraft.lines[0]!.id, quantity: "1" }],
     });
     const cnSrtDraft = await createDraftCreditNote(ownerCtx, {
       salesInvoiceId: invSrtDraft.id,
       creditNoteDate: "2026-05-04",
       reason: "SRT partial return",
       restockItems: false,
-      lines: [line],
+      lines: [{ salesInvoiceLineId: invSrtDraft.lines[0]!.id, quantity: "1" }],
     });
     const cnHo = await postCreditNote(ownerCtx, cnHoDraft.id, `s1-cn-ho-${runSuffix}`);
     const cnSrt = await postCreditNote(ownerCtx, cnSrtDraft.id, `s1-cn-srt-${runSuffix}`);
@@ -452,14 +452,14 @@ describe("Step 1 audit fixes (B1 multi-branch sequences, draft POS recalc, depos
       debitNoteDate: "2026-05-08",
       reason: "HO rate variance",
       returnStockItems: false,
-      lines: [{ ...line, unitPrice: "500.0000" }],
+      lines: [{ purchaseBillLineId: pbHoDraft.lines[0]!.id, quantity: "1" }],
     });
     const dnSrtDraft = await createDraftDebitNote(ownerCtx, {
       purchaseBillId: pbSrtDraft.id,
       debitNoteDate: "2026-05-08",
       reason: "SRT rate variance",
       returnStockItems: false,
-      lines: [{ ...line, unitPrice: "500.0000" }],
+      lines: [{ purchaseBillLineId: pbSrtDraft.lines[0]!.id, quantity: "1" }],
     });
     const dnHo = await postDebitNote(ownerCtx, dnHoDraft.id, `s1-dn-ho-${runSuffix}`);
     const dnSrt = await postDebitNote(ownerCtx, dnSrtDraft.id, `s1-dn-srt-${runSuffix}`);

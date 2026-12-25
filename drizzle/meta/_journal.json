@@ -120,6 +120,13 @@
       "when": 1798050180000,
       "tag": "0016_gl_payment_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798050190000,
+      "tag": "0017_credit_debit_note_controls",
+      "breakpoints": true
     }
   ]
 }

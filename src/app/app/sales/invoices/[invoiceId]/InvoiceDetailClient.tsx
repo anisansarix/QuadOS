@@ -312,7 +312,13 @@ export function InvoiceDetailClient({
           reason: cnReason.trim(),
           restockItems: cnRestockItems,
           warehouseId: invoice.warehouseId,
-          lines: toSalesLinePayload(cnLines),
+          lines: toSalesLinePayload(cnLines).map((line, idx) => ({
+            salesInvoiceLineId: cnLines[idx]!.key.replace(/^cn-/, ""),
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            discountAmount: line.discountAmount,
+            description: line.description,
+          })),
         }),
       });
       const json = (await res.json()) as {
@@ -392,11 +398,25 @@ export function InvoiceDetailClient({
               Record Payment Receipt
             </Button>
           ) : null}
-          {isPosted && hasBalance && canWrite ? (
+          {isPosted && canWrite ? (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
+                setCnLines(
+                  invoice.lines.map((l) => ({
+                    key: `cn-${l.id}`,
+                    itemId: l.itemId ?? "",
+                    itemType: l.itemType === "SERVICE" ? "SERVICE" : "GOODS",
+                    description: l.description,
+                    hsnSacCode: l.hsnSacCode,
+                    unitOfMeasure: l.unitOfMeasure,
+                    quantity: String(Number(l.quantity)),
+                    unitPrice: Number(l.unitPrice).toFixed(2),
+                    discountAmount: Number(l.discountAmount).toFixed(2),
+                    taxRateId: l.taxRateId ?? "",
+                  })),
+                );
                 setShowCreditNoteForm((v) => !v);
                 setShowReceiptForm(false);
               }}

@@ -92,13 +92,38 @@ export const updatePurchaseBillSchema = z
   })
   .refine((d) => Object.keys(d).length > 0, "At least one field must be provided");
 
+export const debitNoteLineInputSchema = z.object({
+  purchaseBillLineId: z.string().uuid(),
+  quantity: positiveDecimalSchema,
+  unitPrice: nonNegativeDecimalSchema.optional(),
+  discountAmount: nonNegativeDecimalSchema.optional(),
+  description: z.string().trim().min(1).max(300).optional(),
+});
+
 export const createDebitNoteSchema = z.object({
   purchaseBillId: z.string().uuid(),
   debitNoteDate: isoDateSchema,
   reason: z.string().trim().min(2).max(500),
   returnStockItems: z.boolean().default(false),
   warehouseId: z.string().uuid().nullable().optional(),
-  lines: z.array(purchaseLineInputSchema).min(1),
+  lines: z.array(debitNoteLineInputSchema).min(1),
+});
+
+export const applyDebitNoteSchema = z.object({
+  targetPurchaseBillId: z.string().uuid(),
+  applicationDate: isoDateSchema,
+  amount: positiveDecimalSchema,
+  notes: z.string().trim().max(500).nullable().optional(),
+});
+
+export const refundDebitNoteSchema = z.object({
+  branchId: z.string().uuid().optional(),
+  refundAccountId: z.string().uuid().optional(),
+  paymentMode: z.enum(["BANK_TRANSFER", "UPI", "CHEQUE", "CASH", "CARD", "OTHER"]),
+  refundDate: isoDateSchema,
+  amount: positiveDecimalSchema,
+  referenceNumber: z.string().trim().max(100).nullable().optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
 });
 
 export const recordPaymentMadeSchema = z.object({
@@ -136,6 +161,9 @@ export type UpdatePurchaseOrderInput = z.infer<typeof updatePurchaseOrderSchema>
 export type ConvertPurchaseOrderInput = z.infer<typeof convertPurchaseOrderSchema>;
 export type CreatePurchaseBillInput = z.infer<typeof createPurchaseBillSchema>;
 export type UpdatePurchaseBillInput = z.infer<typeof updatePurchaseBillSchema>;
+export type DebitNoteLineInput = z.infer<typeof debitNoteLineInputSchema>;
 export type CreateDebitNoteInput = z.infer<typeof createDebitNoteSchema>;
+export type ApplyDebitNoteInput = z.infer<typeof applyDebitNoteSchema>;
+export type RefundDebitNoteInput = z.infer<typeof refundDebitNoteSchema>;
 export type RecordPaymentMadeInput = z.infer<typeof recordPaymentMadeSchema>;
 export type ListPurchasesQuery = z.infer<typeof listPurchasesQuerySchema>;

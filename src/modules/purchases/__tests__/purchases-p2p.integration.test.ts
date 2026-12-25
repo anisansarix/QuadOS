@@ -555,6 +555,9 @@ describe("Phase 4.3a Procure-to-Pay financial integrity (quados_test as quados_a
       tx.select().from(stockLedgerEntries).where(eq(stockLedgerEntries.itemId, goodsItemId)),
     );
 
+    const parentBill = await getPurchaseBillById(ownerACtx, goodsBill1Id);
+    const parentBillLineId = parentBill.lines[0]!.id;
+
     // Rate adjustment debit note (no stock return) against goodsBill1 (1,180.00 balance due)
     const dnAdjDraft = await createDraftDebitNote(ownerACtx, {
       purchaseBillId: goodsBill1Id,
@@ -563,8 +566,7 @@ describe("Phase 4.3a Procure-to-Pay financial integrity (quados_test as quados_a
       returnStockItems: false,
       lines: [
         {
-          itemId: goodsItemId,
-          itemType: "GOODS",
+          purchaseBillLineId: parentBillLineId,
           quantity: "1",
           unitPrice: "100.0000",
           discountAmount: "0.0000",
@@ -595,8 +597,7 @@ describe("Phase 4.3a Procure-to-Pay financial integrity (quados_test as quados_a
       warehouseId: warehouseAId,
       lines: [
         {
-          itemId: goodsItemId,
-          itemType: "GOODS",
+          purchaseBillLineId: parentBillLineId,
           quantity: "2",
           unitPrice: "100.0000",
           discountAmount: "0.0000",

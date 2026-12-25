@@ -458,6 +458,9 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
   });
 
   it("3. Credit Notes honor restock_items=false (no stock) vs restock_items=true (restores stock)", async () => {
+    const parentInv = await getInvoiceById(ownerACtx, postedMixedInvoiceId);
+    const goodsInvLine = parentInv.lines.find((l) => l.itemId === goodItemId)!;
+
     const cnDiscount = await createDraftCreditNote(ownerACtx, {
       salesInvoiceId: postedMixedInvoiceId,
       creditNoteDate: "2026-05-22",
@@ -465,12 +468,10 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
       restockItems: false,
       lines: [
         {
-          itemId: goodItemId,
-          itemType: "GOODS",
+          salesInvoiceLineId: goodsInvLine.id,
           quantity: "1",
           unitPrice: "50.00",
           discountAmount: "0.00",
-          taxRateId: gst18Id,
         },
       ],
     });
@@ -489,12 +490,10 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
       warehouseId: warehouseAId,
       lines: [
         {
-          itemId: goodItemId,
-          itemType: "GOODS",
+          salesInvoiceLineId: goodsInvLine.id,
           quantity: "1",
           unitPrice: "100.30",
           discountAmount: "0.00",
-          taxRateId: gst18Id,
         },
       ],
     });
@@ -607,14 +606,10 @@ describe("Phase 4.2a GL, Stock Ledger & Sales O2C integrity (quados_test as quad
       restockItems: false,
       lines: [
         {
-          itemType: "SERVICE",
-          description: "Luxury Advisory Service",
-          hsnSacCode: "9983",
-          unitOfMeasure: "NOS",
+          salesInvoiceLineId: cessInvDraft.lines[0]!.id,
           quantity: "1",
           unitPrice: "500.00",
           discountAmount: "0.00",
-          taxRateId: cessTaxRate.id,
         },
       ],
     });

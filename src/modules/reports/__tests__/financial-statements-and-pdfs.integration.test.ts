@@ -397,8 +397,7 @@ describe("Phase 5.1 P&L, Balance Sheet (Indian FY split) & Commercial PDFs (quad
       restockItems: false,
       lines: [
         {
-          itemId: goodsItemId,
-          itemType: "GOODS",
+          salesInvoiceLineId: currInv.lines[0]!.id,
           quantity: "1",
           unitPrice: "100.0000",
           discountAmount: "0.0000",

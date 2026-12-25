@@ -108,13 +108,38 @@ export const updateSalesInvoiceSchema = z
   })
   .refine((d) => Object.keys(d).length > 0, "At least one field must be provided");
 
+export const creditNoteLineInputSchema = z.object({
+  salesInvoiceLineId: z.string().uuid(),
+  quantity: positiveDecimalSchema,
+  unitPrice: nonNegativeDecimalSchema.optional(),
+  discountAmount: nonNegativeDecimalSchema.optional(),
+  description: z.string().trim().min(1).max(300).optional(),
+});
+
 export const createCreditNoteSchema = z.object({
   salesInvoiceId: z.string().uuid(),
   creditNoteDate: isoDateSchema,
   reason: z.string().trim().min(2).max(500),
   restockItems: z.boolean().default(false),
   warehouseId: z.string().uuid().nullable().optional(),
-  lines: z.array(salesLineInputSchema).min(1),
+  lines: z.array(creditNoteLineInputSchema).min(1),
+});
+
+export const applyCreditNoteSchema = z.object({
+  targetSalesInvoiceId: z.string().uuid(),
+  applicationDate: isoDateSchema,
+  amount: positiveDecimalSchema,
+  notes: z.string().trim().max(500).nullable().optional(),
+});
+
+export const refundCreditNoteSchema = z.object({
+  branchId: z.string().uuid().optional(),
+  refundAccountId: z.string().uuid().optional(),
+  paymentMode: z.enum(["BANK_TRANSFER", "UPI", "CHEQUE", "CASH", "CARD", "OTHER"]),
+  refundDate: isoDateSchema,
+  amount: positiveDecimalSchema,
+  referenceNumber: z.string().trim().max(100).nullable().optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
 });
 
 export const recordReceiptSchema = z.object({
@@ -154,6 +179,9 @@ export type UpdateSalesOrderInput = z.infer<typeof updateSalesOrderSchema>;
 export type ConvertSalesOrderInput = z.infer<typeof convertSalesOrderSchema>;
 export type CreateSalesInvoiceInput = z.infer<typeof createSalesInvoiceSchema>;
 export type UpdateSalesInvoiceInput = z.infer<typeof updateSalesInvoiceSchema>;
+export type CreditNoteLineInput = z.infer<typeof creditNoteLineInputSchema>;
 export type CreateCreditNoteInput = z.infer<typeof createCreditNoteSchema>;
+export type ApplyCreditNoteInput = z.infer<typeof applyCreditNoteSchema>;
+export type RefundCreditNoteInput = z.infer<typeof refundCreditNoteSchema>;
 export type RecordReceiptInput = z.infer<typeof recordReceiptSchema>;
 export type ListSalesQuery = z.infer<typeof listSalesQuerySchema>;

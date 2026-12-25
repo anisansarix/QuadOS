@@ -1,24 +1,31 @@
 import Decimal from "decimal.js";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
-import type { RoundingMode } from "@/lib/gst";
+import { calculateDocumentTaxes, type RoundingMode, type TaxType } from "@/lib/gst";
 import { MONEY_SCALE, toDecimal } from "@/lib/money";
 import { getIndianFinancialYearLabel } from "@/lib/time";
 import {
   assertWarehousesInCompany,
-  resolveAndCalculateSalesLines,
   resolvePartyBranchCompany,
 } from "@/modules/sales/document-calc";
-import type { CreateCreditNoteInput, ListSalesQuery } from "@/modules/sales/schemas";
+import type {
+  ApplyCreditNoteInput,
+  CreateCreditNoteInput,
+  ListSalesQuery,
+  RefundCreditNoteInput,
+} from "@/modules/sales/schemas";
 import { recordAuditLog } from "@/server/audit";
 import type { TenantContext } from "@/server/auth/context";
 import { authorize } from "@/server/auth/permissions";
 import { withTenantTx } from "@/server/db";
 import {
+  branches,
   companies,
+  creditNoteApplications,
   creditNoteLines,
   creditNotes,
-  items,
+  glAccounts,
+  parties,
   salesInvoiceLines,
   salesInvoices,
   warehouses,
@@ -31,7 +38,72 @@ import {
   type JournalLineInput,
 } from "@/server/finance/ledger";
 import { allocateDocumentNumber } from "@/server/finance/sequences";
-import { ConflictError, NotFoundError } from "@/server/http/errors";
+import type { TenantTransaction } from "@/server/db/tenant";
+import { ConflictError, NotFoundError, ValidationError } from "@/server/http/errors";
+
+async function loadPostedCreditStats(
+  tx: TenantTransaction,
+  organizationId: string,
+  salesInvoiceId: string,
+) {
+  const postedNotes = await tx
+    .select({
+      id: creditNotes.id,
+      grandTotal: creditNotes.grandTotal,
+    })
+    .from(creditNotes)
+    .where(
+      and(
+        eq(creditNotes.organizationId, organizationId),
+        eq(creditNotes.salesInvoiceId, salesInvoiceId),
+        eq(creditNotes.status, "POSTED"),
+      ),
+    );
+
+  const creditedGrandTotal = postedNotes.reduce(
+    (sum, n) => sum.plus(toDecimal(n.grandTotal)),
+    new Decimal(0),
+  );
+  const creditedQtyByLine = new Map<string, Decimal>();
+  const creditedTaxableByLine = new Map<string, Decimal>();
+
+  if (postedNotes.length > 0) {
+    const postedLines = await tx
+      .select({
+        salesInvoiceLineId: creditNoteLines.salesInvoiceLineId,
+        quantity: creditNoteLines.quantity,
+        taxableAmount: creditNoteLines.taxableAmount,
+      })
+      .from(creditNoteLines)
+      .where(
+        and(
+          eq(creditNoteLines.organizationId, organizationId),
+          inArray(
+            creditNoteLines.creditNoteId,
+            postedNotes.map((n) => n.id),
+          ),
+        ),
+      );
+
+    for (const pl of postedLines) {
+      if (!pl.salesInvoiceLineId) continue;
+      creditedQtyByLine.set(
+        pl.salesInvoiceLineId,
+        (creditedQtyByLine.get(pl.salesInvoiceLineId) ?? new Decimal(0)).plus(
+          toDecimal(pl.quantity),
+        ),
+      );
+      creditedTaxableByLine.set(
+        pl.salesInvoiceLineId,
+        (creditedTaxableByLine.get(pl.salesInvoiceLineId) ?? new Decimal(0)).plus(
+          toDecimal(pl.taxableAmount),
+        ),
+      );
+    }
+  }
+
+  return { creditedGrandTotal, creditedQtyByLine, creditedTaxableByLine };
+}
 
 export async function listCreditNotes(ctx: TenantContext, query: ListSalesQuery = {}) {
   authorize(ctx, "sales:read");
@@ -60,16 +132,49 @@ export async function getCreditNoteById(ctx: TenantContext, creditNoteId: string
       .limit(1);
     if (!note) throw new NotFoundError("Credit note not found");
 
-    const lines = await tx
-      .select()
-      .from(creditNoteLines)
-      .where(
-        and(
-          eq(creditNoteLines.organizationId, ctx.organizationId),
-          eq(creditNoteLines.creditNoteId, creditNoteId),
+    const [lines, applications, parentRows] = await Promise.all([
+      tx
+        .select()
+        .from(creditNoteLines)
+        .where(
+          and(
+            eq(creditNoteLines.organizationId, ctx.organizationId),
+            eq(creditNoteLines.creditNoteId, creditNoteId),
+          ),
+        )
+        .orderBy(asc(creditNoteLines.lineNumber)),
+      tx
+        .select()
+        .from(creditNoteApplications)
+        .where(
+          and(
+            eq(creditNoteApplications.organizationId, ctx.organizationId),
+            eq(creditNoteApplications.creditNoteId, creditNoteId),
+          ),
+        )
+        .orderBy(
+          desc(creditNoteApplications.applicationDate),
+          desc(creditNoteApplications.createdAt),
         ),
-      );
-    return { ...note, lines };
+      tx
+        .select({
+          id: salesInvoices.id,
+          invoiceNumber: salesInvoices.invoiceNumber,
+          invoiceDate: salesInvoices.invoiceDate,
+          grandTotal: salesInvoices.grandTotal,
+          balanceDue: salesInvoices.balanceDue,
+          paymentStatus: salesInvoices.paymentStatus,
+        })
+        .from(salesInvoices)
+        .where(
+          and(
+            eq(salesInvoices.organizationId, ctx.organizationId),
+            eq(salesInvoices.id, note.salesInvoiceId),
+          ),
+        )
+        .limit(1),
+    ]);
+    return { ...note, lines, applications, parentInvoice: parentRows[0] ?? null };
   });
 }
 
@@ -95,8 +200,23 @@ export async function createDraftCreditNote(
     if (invoice.status !== "POSTED") {
       throw new ConflictError("Credit notes can only be issued against POSTED invoices");
     }
+    if (input.creditNoteDate < invoice.invoiceDate) {
+      throw new ValidationError(
+        "Credit note date cannot be earlier than the original invoice date",
+      );
+    }
 
-    const { company, branch } = await resolvePartyBranchCompany(tx, {
+    const seenLineIds = new Set<string>();
+    for (const line of input.lines) {
+      if (seenLineIds.has(line.salesInvoiceLineId)) {
+        throw new ValidationError(
+          `Duplicate salesInvoiceLineId in credit note: ${line.salesInvoiceLineId}`,
+        );
+      }
+      seenLineIds.add(line.salesInvoiceLineId);
+    }
+
+    const { company, branch, customer } = await resolvePartyBranchCompany(tx, {
       organizationId: ctx.organizationId,
       companyId: invoice.companyId,
       branchId: invoice.branchId,
@@ -106,18 +226,146 @@ export async function createDraftCreditNote(
     await assertWarehousesInCompany(tx, {
       organizationId: ctx.organizationId,
       companyId: invoice.companyId,
-      warehouseIds: [input.warehouseId, ...input.lines.map((l) => l.warehouseId)],
+      warehouseIds: [input.warehouseId],
+    });
+
+    const originalLines = await tx
+      .select()
+      .from(salesInvoiceLines)
+      .where(
+        and(
+          eq(salesInvoiceLines.organizationId, ctx.organizationId),
+          eq(salesInvoiceLines.salesInvoiceId, invoice.id),
+        ),
+      );
+    const originalById = new Map(originalLines.map((l) => [l.id, l]));
+
+    const { creditedGrandTotal, creditedQtyByLine, creditedTaxableByLine } =
+      await loadPostedCreditStats(tx, ctx.organizationId, invoice.id);
+
+    const preparedMeta = input.lines.map((lineInput, index) => {
+      const original = originalById.get(lineInput.salesInvoiceLineId);
+      if (!original) {
+        throw new NotFoundError(
+          `Sales invoice line not found on invoice ${invoice.invoiceNumber}: ${lineInput.salesInvoiceLineId}`,
+        );
+      }
+
+      const qty = toDecimal(lineInput.quantity).toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
+      const originalQty = toDecimal(original.quantity);
+      const alreadyQty = creditedQtyByLine.get(original.id) ?? new Decimal(0);
+      const remainingQty = originalQty.minus(alreadyQty);
+      if (qty.gt(remainingQty)) {
+        throw new ConflictError("CREDIT_NOTE_QTY_EXCEEDS_INVOICE_LINE", {
+          salesInvoiceLineId: original.id,
+          requestedQty: qty.toFixed(MONEY_SCALE),
+          remainingQty: remainingQty.toFixed(MONEY_SCALE),
+        });
+      }
+
+      const originalUnitPrice = toDecimal(original.unitPrice);
+      const proportionalDiscount = toDecimal(original.discountAmount)
+        .times(qty)
+        .dividedBy(originalQty)
+        .toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
+
+      let effectiveUnitPrice: Decimal;
+      let effectiveDiscount: Decimal;
+
+      if (input.restockItems) {
+        if (
+          lineInput.unitPrice !== undefined &&
+          !toDecimal(lineInput.unitPrice).equals(originalUnitPrice)
+        ) {
+          throw new ValidationError(
+            "Unit price must match the original invoice line when restocking returned goods",
+          );
+        }
+        effectiveUnitPrice = originalUnitPrice;
+        effectiveDiscount = proportionalDiscount;
+      } else {
+        effectiveUnitPrice =
+          lineInput.unitPrice !== undefined
+            ? toDecimal(lineInput.unitPrice).toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP)
+            : originalUnitPrice;
+        if (effectiveUnitPrice.gt(originalUnitPrice)) {
+          throw new ValidationError(
+            "Credit note unit price cannot exceed the original invoice line unit price",
+          );
+        }
+        effectiveDiscount =
+          lineInput.discountAmount !== undefined
+            ? toDecimal(lineInput.discountAmount).toDecimalPlaces(
+                MONEY_SCALE,
+                Decimal.ROUND_HALF_UP,
+              )
+            : lineInput.unitPrice === undefined
+              ? proportionalDiscount
+              : new Decimal(0);
+      }
+
+      return {
+        lineNumber: index + 1,
+        salesInvoiceLineId: original.id,
+        itemId: original.itemId,
+        itemType: original.itemType as "GOODS" | "SERVICE",
+        trackInventorySnapshot: original.trackInventorySnapshot,
+        description: lineInput.description ?? original.description,
+        hsnSacCode: original.hsnSacCode,
+        unitOfMeasure: original.unitOfMeasure,
+        quantity: qty.toFixed(MONEY_SCALE),
+        unitPrice: effectiveUnitPrice.toFixed(MONEY_SCALE),
+        discountAmount: effectiveDiscount.toFixed(MONEY_SCALE),
+        taxRateId: original.taxRateId,
+        taxType: original.taxType as TaxType,
+        cgstPercent: original.cgstPercent,
+        sgstPercent: original.sgstPercent,
+        igstPercent: original.igstPercent,
+        cessPercent: original.cessPercent,
+        originalTaxable: toDecimal(original.taxableAmount),
+        alreadyTaxable: creditedTaxableByLine.get(original.id) ?? new Decimal(0),
+      };
     });
 
     const roundingMode = invoice.roundingMode as RoundingMode;
-    const { resolvedLines, totals } = await resolveAndCalculateSalesLines(tx, {
-      organizationId: ctx.organizationId,
-      companyId: invoice.companyId,
-      supplierStateCode: branch.stateCode,
+    const supplierStateCode = invoice.supplierStateCode ?? branch.stateCode;
+    const totals = calculateDocumentTaxes({
+      supplierStateCode,
       placeOfSupplyStateCode: invoice.placeOfSupplyStateCode,
       roundingMode,
-      lines: input.lines,
+      lines: preparedMeta.map((m) => ({
+        quantity: m.quantity,
+        unitPrice: m.unitPrice,
+        discountAmount: m.discountAmount,
+        taxType: m.taxType,
+        cgstPercent: m.cgstPercent,
+        sgstPercent: m.sgstPercent,
+        igstPercent: m.igstPercent,
+        cessPercent: m.cessPercent,
+        hsnSacCode: m.hsnSacCode,
+      })),
     });
+
+    for (let i = 0; i < preparedMeta.length; i++) {
+      const m = preparedMeta[i]!;
+      const calc = totals.lines[i]!;
+      const remainingTaxable = m.originalTaxable.minus(m.alreadyTaxable);
+      if (toDecimal(calc.taxableAmount).gt(remainingTaxable)) {
+        throw new ConflictError("CREDIT_NOTE_VALUE_EXCEEDS_INVOICE_LINE", {
+          salesInvoiceLineId: m.salesInvoiceLineId,
+          requestedTaxable: calc.taxableAmount,
+          remainingTaxable: remainingTaxable.toFixed(MONEY_SCALE),
+        });
+      }
+    }
+
+    if (creditedGrandTotal.plus(toDecimal(totals.grandTotal)).gt(toDecimal(invoice.grandTotal))) {
+      throw new ConflictError("CREDIT_NOTE_EXCEEDS_INVOICE_TOTAL", {
+        invoiceGrandTotal: invoice.grandTotal,
+        previouslyCreditedTotal: creditedGrandTotal.toFixed(MONEY_SCALE),
+        requestedTotal: totals.grandTotal,
+      });
+    }
 
     const financialYear = getIndianFinancialYearLabel(
       input.creditNoteDate,
@@ -141,6 +389,11 @@ export async function createDraftCreditNote(
         placeOfSupplyStateCode: invoice.placeOfSupplyStateCode,
         supplyType: totals.supplyType,
         roundingMode,
+        supplierGstin: invoice.supplierGstin ?? branch.gstin ?? null,
+        supplierStateCode,
+        customerName: invoice.customerName ?? customer.name,
+        customerGstin: invoice.customerGstin ?? customer.gstin ?? null,
+        customerStateCode: invoice.customerStateCode ?? customer.stateCode,
         subtotal: totals.subtotal,
         totalDiscount: totals.totalDiscount,
         totalTaxable: totals.totalTaxable,
@@ -158,32 +411,36 @@ export async function createDraftCreditNote(
     const lines = await tx
       .insert(creditNoteLines)
       .values(
-        resolvedLines.map((l) => ({
-          organizationId: ctx.organizationId,
-          creditNoteId: created!.id,
-          lineNumber: l.lineNumber,
-          itemId: l.itemId,
-          itemType: l.itemType,
-          trackInventorySnapshot: l.trackInventorySnapshot,
-          description: l.description,
-          hsnSacCode: l.hsnSacCode,
-          unitOfMeasure: l.unitOfMeasure,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          discountAmount: l.discountAmount,
-          taxRateId: l.taxRateId,
-          taxType: l.taxType,
-          cgstPercent: l.cgstPercent,
-          sgstPercent: l.sgstPercent,
-          igstPercent: l.igstPercent,
-          cessPercent: l.cessPercent,
-          taxableAmount: l.taxableAmount,
-          cgstAmount: l.cgstAmount,
-          sgstAmount: l.sgstAmount,
-          igstAmount: l.igstAmount,
-          cessAmount: l.cessAmount,
-          lineTotal: l.lineTotal,
-        })),
+        preparedMeta.map((m, idx) => {
+          const calc = totals.lines[idx]!;
+          return {
+            organizationId: ctx.organizationId,
+            creditNoteId: created!.id,
+            salesInvoiceLineId: m.salesInvoiceLineId,
+            lineNumber: m.lineNumber,
+            itemId: m.itemId,
+            itemType: m.itemType,
+            trackInventorySnapshot: m.trackInventorySnapshot,
+            description: m.description,
+            hsnSacCode: calc.hsnSacCode,
+            unitOfMeasure: m.unitOfMeasure,
+            quantity: m.quantity,
+            unitPrice: m.unitPrice,
+            discountAmount: calc.discountAmount,
+            taxRateId: m.taxRateId,
+            taxType: m.taxType,
+            cgstPercent: m.cgstPercent,
+            sgstPercent: m.sgstPercent,
+            igstPercent: m.igstPercent,
+            cessPercent: m.cessPercent,
+            taxableAmount: calc.taxableAmount,
+            cgstAmount: calc.cgstAmount,
+            sgstAmount: calc.sgstAmount,
+            igstAmount: calc.igstAmount,
+            cessAmount: calc.cessAmount,
+            lineTotal: calc.lineTotal,
+          };
+        }),
       )
       .returning();
 
@@ -253,11 +510,10 @@ export async function postCreditNote(
         if (!invoice || invoice.status !== "POSTED") {
           throw new ConflictError("Parent sales invoice must be POSTED");
         }
-
-        const noteGrand = toDecimal(note.grandTotal);
-        const currentBalance = toDecimal(invoice.balanceDue);
-        if (noteGrand.gt(currentBalance)) {
-          throw new ConflictError("Credit note amount exceeds invoice balance due");
+        if (note.creditNoteDate < invoice.invoiceDate) {
+          throw new ValidationError(
+            "Credit note date cannot be earlier than the original invoice date",
+          );
         }
 
         const [company] = await tx
@@ -278,6 +534,62 @@ export async function postCreditNote(
               eq(creditNoteLines.creditNoteId, note.id),
             ),
           );
+
+        const invoiceLineRows = await tx
+          .select()
+          .from(salesInvoiceLines)
+          .where(
+            and(
+              eq(salesInvoiceLines.organizationId, ctx.organizationId),
+              eq(salesInvoiceLines.salesInvoiceId, invoice.id),
+            ),
+          );
+        const invoiceLineById = new Map(invoiceLineRows.map((r) => [r.id, r]));
+
+        // Re-validate cumulative line caps under lock to block concurrent draft-then-post bypass
+        const { creditedGrandTotal, creditedQtyByLine, creditedTaxableByLine } =
+          await loadPostedCreditStats(tx, ctx.organizationId, invoice.id);
+
+        for (const line of lines) {
+          if (!line.salesInvoiceLineId) {
+            throw new ConflictError(
+              "Credit note line is missing required link to original sales invoice line",
+            );
+          }
+          const orig = invoiceLineById.get(line.salesInvoiceLineId);
+          if (!orig) {
+            throw new ConflictError("Linked sales invoice line no longer exists on parent invoice");
+          }
+          const nextQty = (creditedQtyByLine.get(orig.id) ?? new Decimal(0)).plus(
+            toDecimal(line.quantity),
+          );
+          if (nextQty.gt(toDecimal(orig.quantity))) {
+            throw new ConflictError("CREDIT_NOTE_QTY_EXCEEDS_INVOICE_LINE", {
+              salesInvoiceLineId: orig.id,
+              originalQty: orig.quantity,
+              cumulativeQty: nextQty.toFixed(MONEY_SCALE),
+            });
+          }
+          const nextTaxable = (creditedTaxableByLine.get(orig.id) ?? new Decimal(0)).plus(
+            toDecimal(line.taxableAmount),
+          );
+          if (nextTaxable.gt(toDecimal(orig.taxableAmount))) {
+            throw new ConflictError("CREDIT_NOTE_VALUE_EXCEEDS_INVOICE_LINE", {
+              salesInvoiceLineId: orig.id,
+              originalTaxable: orig.taxableAmount,
+              cumulativeTaxable: nextTaxable.toFixed(MONEY_SCALE),
+            });
+          }
+        }
+
+        const noteGrand = toDecimal(note.grandTotal);
+        if (creditedGrandTotal.plus(noteGrand).gt(toDecimal(invoice.grandTotal))) {
+          throw new ConflictError("CREDIT_NOTE_EXCEEDS_INVOICE_TOTAL", {
+            invoiceGrandTotal: invoice.grandTotal,
+            previouslyCreditedTotal: creditedGrandTotal.toFixed(MONEY_SCALE),
+            requestedTotal: note.grandTotal,
+          });
+        }
 
         const seq = await allocateDocumentNumber(tx, {
           organizationId: ctx.organizationId,
@@ -303,23 +615,6 @@ export async function postCreditNote(
           targetWarehouseId = wh?.id ?? null;
         }
 
-        const invoiceLineRows = await tx
-          .select({
-            itemId: salesInvoiceLines.itemId,
-            cogsUnitCost: salesInvoiceLines.cogsUnitCost,
-          })
-          .from(salesInvoiceLines)
-          .where(
-            and(
-              eq(salesInvoiceLines.organizationId, ctx.organizationId),
-              eq(salesInvoiceLines.salesInvoiceId, invoice.id),
-            ),
-          );
-        const invoiceCostByItem = new Map<string, string>();
-        for (const r of invoiceLineRows) {
-          if (r.itemId && r.cogsUnitCost) invoiceCostByItem.set(r.itemId, r.cogsUnitCost);
-        }
-
         let goodsTaxable = new Decimal(0);
         let serviceTaxable = new Decimal(0);
         let totalRestockCost = new Decimal(0);
@@ -341,15 +636,10 @@ export async function postCreditNote(
             if (!targetWarehouseId) {
               throw new ConflictError("Warehouse is required when restockItems is enabled");
             }
-            let unitCost = invoiceCostByItem.get(line.itemId);
-            if (!unitCost) {
-              const [itemRow] = await tx
-                .select({ purchasePrice: items.purchasePrice })
-                .from(items)
-                .where(and(eq(items.organizationId, ctx.organizationId), eq(items.id, line.itemId)))
-                .limit(1);
-              unitCost = itemRow?.purchasePrice ?? "0.0000";
-            }
+            const linkedInvLine = line.salesInvoiceLineId
+              ? invoiceLineById.get(line.salesInvoiceLineId)
+              : undefined;
+            const unitCost = linkedInvLine?.cogsUnitCost ?? "0.0000";
 
             const movement = await recordStockMovement(tx, {
               organizationId: ctx.organizationId,
@@ -485,8 +775,12 @@ export async function postCreditNote(
           lines: journalLinesInput,
         });
 
-        const nextCredited = toDecimal(invoice.creditedAmount).plus(noteGrand);
-        const nextBalance = currentBalance.minus(noteGrand);
+        // B3: Apply up to parent invoice balanceDue; remainder becomes customer credit balance
+        const currentBalance = toDecimal(invoice.balanceDue);
+        const appliedAmount = Decimal.min(noteGrand, currentBalance);
+        const availableCreditAmount = noteGrand.minus(appliedAmount);
+        const nextCredited = toDecimal(invoice.creditedAmount).plus(appliedAmount);
+        const nextBalance = currentBalance.minus(appliedAmount);
         const nextPaymentStatus = nextBalance.isZero()
           ? "PAID"
           : nextCredited.gt(0) || toDecimal(invoice.paidAmount).gt(0)
@@ -508,12 +802,48 @@ export async function postCreditNote(
             ),
           );
 
+        let snapCustomerName = note.customerName ?? invoice.customerName;
+        let snapCustomerGstin =
+          note.customerName !== null ? note.customerGstin : invoice.customerGstin;
+        let snapCustomerStateCode = note.customerStateCode ?? invoice.customerStateCode;
+        let snapSupplierGstin = note.supplierGstin ?? invoice.supplierGstin;
+        let snapSupplierStateCode = note.supplierStateCode ?? invoice.supplierStateCode;
+
+        if (!snapCustomerName || !snapSupplierStateCode) {
+          const [cust] = await tx
+            .select({ name: parties.name, gstin: parties.gstin, stateCode: parties.stateCode })
+            .from(parties)
+            .where(
+              and(eq(parties.organizationId, ctx.organizationId), eq(parties.id, note.customerId)),
+            )
+            .limit(1);
+          const [br] = await tx
+            .select({ gstin: branches.gstin, stateCode: branches.stateCode })
+            .from(branches)
+            .where(
+              and(eq(branches.organizationId, ctx.organizationId), eq(branches.id, note.branchId)),
+            )
+            .limit(1);
+          snapCustomerName = snapCustomerName ?? cust?.name ?? "";
+          snapCustomerGstin = snapCustomerGstin ?? cust?.gstin ?? null;
+          snapCustomerStateCode = snapCustomerStateCode ?? cust?.stateCode ?? null;
+          snapSupplierGstin = snapSupplierGstin ?? br?.gstin ?? null;
+          snapSupplierStateCode = snapSupplierStateCode ?? br?.stateCode ?? null;
+        }
+
         const [posted] = await tx
           .update(creditNotes)
           .set({
             creditNoteNumber: seq.documentNumber,
             financialYear: seq.financialYear,
             status: "POSTED",
+            appliedAmount: appliedAmount.toFixed(MONEY_SCALE),
+            availableCreditAmount: availableCreditAmount.toFixed(MONEY_SCALE),
+            customerName: snapCustomerName,
+            customerGstin: snapCustomerGstin,
+            customerStateCode: snapCustomerStateCode,
+            supplierGstin: snapSupplierGstin,
+            supplierStateCode: snapSupplierStateCode,
             journalEntryId: journal.journalEntryId,
             postedAt: sql`NOW()`,
             postedByUserId: ctx.user.id,
@@ -536,6 +866,8 @@ export async function postCreditNote(
             salesInvoiceId: invoice.id,
             restockItems: note.restockItems,
             grandTotal: posted!.grandTotal,
+            appliedAmount: appliedAmount.toFixed(MONEY_SCALE),
+            availableCreditAmount: availableCreditAmount.toFixed(MONEY_SCALE),
           },
         });
 
@@ -546,8 +878,362 @@ export async function postCreditNote(
             creditNoteNumber: posted!.creditNoteNumber!,
             journalEntryId: journal.journalEntryId,
             grandTotal: posted!.grandTotal,
+            appliedAmount: appliedAmount.toFixed(MONEY_SCALE),
+            availableCreditAmount: availableCreditAmount.toFixed(MONEY_SCALE),
             restockItems: posted!.restockItems,
             invoiceBalanceDue: nextBalance.toFixed(MONEY_SCALE),
+          },
+        };
+      },
+    }),
+  );
+}
+
+export async function applyCreditNoteToInvoice(
+  ctx: TenantContext,
+  creditNoteId: string,
+  input: ApplyCreditNoteInput,
+  idempotencyKey: string,
+  requestId?: string,
+) {
+  authorize(ctx, "sales:post");
+
+  return withTenantTx(ctx.organizationId, async (tx) =>
+    withIdempotency(tx, {
+      organizationId: ctx.organizationId,
+      operation: "credit_note.apply",
+      idempotencyKey,
+      payload: { creditNoteId, ...input },
+      responseStatus: 200,
+      execute: async () => {
+        const amount = toDecimal(input.amount).toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
+        if (amount.lte(0)) {
+          throw new ValidationError("Application amount must be greater than zero");
+        }
+
+        const [note] = await tx
+          .select()
+          .from(creditNotes)
+          .where(
+            and(
+              eq(creditNotes.organizationId, ctx.organizationId),
+              eq(creditNotes.id, creditNoteId),
+            ),
+          )
+          .for("update")
+          .limit(1);
+        if (!note) throw new NotFoundError("Credit note not found");
+        if (note.status !== "POSTED") {
+          throw new ConflictError("Only POSTED credit notes can be applied to invoices");
+        }
+
+        const available = toDecimal(note.availableCreditAmount);
+        if (amount.gt(available)) {
+          throw new ConflictError(
+            `Application amount (${amount.toFixed(MONEY_SCALE)}) exceeds available credit (${available.toFixed(MONEY_SCALE)})`,
+          );
+        }
+
+        const [targetInvoice] = await tx
+          .select()
+          .from(salesInvoices)
+          .where(
+            and(
+              eq(salesInvoices.organizationId, ctx.organizationId),
+              eq(salesInvoices.id, input.targetSalesInvoiceId),
+            ),
+          )
+          .for("update")
+          .limit(1);
+        if (!targetInvoice) throw new NotFoundError("Target sales invoice not found");
+        if (targetInvoice.status !== "POSTED") {
+          throw new ConflictError("Target sales invoice must be POSTED");
+        }
+        if (
+          targetInvoice.companyId !== note.companyId ||
+          targetInvoice.customerId !== note.customerId
+        ) {
+          throw new ValidationError(
+            "Target invoice must belong to the same company and customer as the credit note",
+          );
+        }
+        if (input.applicationDate < note.creditNoteDate) {
+          throw new ValidationError("Application date cannot be earlier than the credit note date");
+        }
+        if (input.applicationDate < targetInvoice.invoiceDate) {
+          throw new ValidationError(
+            "Application date cannot be earlier than the target invoice date",
+          );
+        }
+
+        const targetBalance = toDecimal(targetInvoice.balanceDue);
+        if (amount.gt(targetBalance)) {
+          throw new ConflictError(
+            `Application amount (${amount.toFixed(MONEY_SCALE)}) exceeds target invoice balance due (${targetBalance.toFixed(MONEY_SCALE)})`,
+          );
+        }
+
+        const nextApplied = toDecimal(note.appliedAmount).plus(amount);
+        const nextAvailable = available.minus(amount);
+        const nextInvoiceCredited = toDecimal(targetInvoice.creditedAmount).plus(amount);
+        const nextInvoiceBalance = targetBalance.minus(amount);
+        const nextPaymentStatus = nextInvoiceBalance.isZero()
+          ? "PAID"
+          : nextInvoiceCredited.gt(0) || toDecimal(targetInvoice.paidAmount).gt(0)
+            ? "PARTIALLY_PAID"
+            : "UNPAID";
+
+        await tx
+          .update(creditNotes)
+          .set({
+            appliedAmount: nextApplied.toFixed(MONEY_SCALE),
+            availableCreditAmount: nextAvailable.toFixed(MONEY_SCALE),
+            updatedAt: sql`NOW()`,
+          })
+          .where(
+            and(eq(creditNotes.organizationId, ctx.organizationId), eq(creditNotes.id, note.id)),
+          );
+
+        await tx
+          .update(salesInvoices)
+          .set({
+            creditedAmount: nextInvoiceCredited.toFixed(MONEY_SCALE),
+            balanceDue: nextInvoiceBalance.toFixed(MONEY_SCALE),
+            paymentStatus: nextPaymentStatus,
+            updatedAt: sql`NOW()`,
+          })
+          .where(
+            and(
+              eq(salesInvoices.organizationId, ctx.organizationId),
+              eq(salesInvoices.id, targetInvoice.id),
+            ),
+          );
+
+        const [app] = await tx
+          .insert(creditNoteApplications)
+          .values({
+            organizationId: ctx.organizationId,
+            companyId: note.companyId,
+            branchId: targetInvoice.branchId,
+            creditNoteId: note.id,
+            applicationType: "INVOICE_OFFSET",
+            targetSalesInvoiceId: targetInvoice.id,
+            applicationDate: input.applicationDate,
+            amount: amount.toFixed(MONEY_SCALE),
+            notes: input.notes ?? null,
+            createdByUserId: ctx.user.id,
+          })
+          .returning();
+
+        await recordAuditLog(tx, {
+          organizationId: ctx.organizationId,
+          actorUserId: ctx.user.id,
+          action: "credit_note.applied",
+          entityType: "credit_note",
+          entityId: note.id,
+          requestId,
+          metadata: {
+            applicationId: app!.id,
+            targetSalesInvoiceId: targetInvoice.id,
+            amount: amount.toFixed(MONEY_SCALE),
+            availableCreditRemaining: nextAvailable.toFixed(MONEY_SCALE),
+          },
+        });
+
+        return {
+          resourceId: app!.id,
+          result: {
+            applicationId: app!.id,
+            creditNoteId: note.id,
+            targetSalesInvoiceId: targetInvoice.id,
+            amount: amount.toFixed(MONEY_SCALE),
+            appliedAmount: nextApplied.toFixed(MONEY_SCALE),
+            availableCreditAmount: nextAvailable.toFixed(MONEY_SCALE),
+            targetInvoiceBalanceDue: nextInvoiceBalance.toFixed(MONEY_SCALE),
+          },
+        };
+      },
+    }),
+  );
+}
+
+export async function refundCreditNote(
+  ctx: TenantContext,
+  creditNoteId: string,
+  input: RefundCreditNoteInput,
+  idempotencyKey: string,
+  requestId?: string,
+) {
+  authorize(ctx, "sales:post");
+
+  return withTenantTx(ctx.organizationId, async (tx) =>
+    withIdempotency(tx, {
+      organizationId: ctx.organizationId,
+      operation: "credit_note.refund",
+      idempotencyKey,
+      payload: { creditNoteId, ...input },
+      responseStatus: 200,
+      execute: async () => {
+        const amount = toDecimal(input.amount).toDecimalPlaces(MONEY_SCALE, Decimal.ROUND_HALF_UP);
+        if (amount.lte(0)) {
+          throw new ValidationError("Refund amount must be greater than zero");
+        }
+
+        const [note] = await tx
+          .select()
+          .from(creditNotes)
+          .where(
+            and(
+              eq(creditNotes.organizationId, ctx.organizationId),
+              eq(creditNotes.id, creditNoteId),
+            ),
+          )
+          .for("update")
+          .limit(1);
+        if (!note) throw new NotFoundError("Credit note not found");
+        if (note.status !== "POSTED") {
+          throw new ConflictError("Only POSTED credit notes can be refunded");
+        }
+        if (input.refundDate < note.creditNoteDate) {
+          throw new ValidationError("Refund date cannot be earlier than the credit note date");
+        }
+
+        const available = toDecimal(note.availableCreditAmount);
+        if (amount.gt(available)) {
+          throw new ConflictError(
+            `Refund amount (${amount.toFixed(MONEY_SCALE)}) exceeds available credit (${available.toFixed(MONEY_SCALE)})`,
+          );
+        }
+
+        const targetBranchId = input.branchId ?? note.branchId;
+        const [branch] = await tx
+          .select({ id: branches.id })
+          .from(branches)
+          .where(
+            and(
+              eq(branches.organizationId, ctx.organizationId),
+              eq(branches.companyId, note.companyId),
+              eq(branches.id, targetBranchId),
+            ),
+          )
+          .limit(1);
+        if (!branch) throw new NotFoundError("Branch not found in company");
+
+        const requiredRoles = ["AR"];
+        if (!input.refundAccountId) {
+          requiredRoles.push(input.paymentMode === "CASH" ? "CASH" : "BANK");
+        }
+        const glMap = await resolveSystemGlAccounts(tx, {
+          organizationId: ctx.organizationId,
+          companyId: note.companyId,
+          roles: requiredRoles,
+        });
+
+        let refundAccountId = input.refundAccountId;
+        if (refundAccountId) {
+          const [acct] = await tx
+            .select({
+              id: glAccounts.id,
+              isActive: glAccounts.isActive,
+              isPaymentAccount: glAccounts.isPaymentAccount,
+              accountType: glAccounts.accountType,
+            })
+            .from(glAccounts)
+            .where(
+              and(
+                eq(glAccounts.organizationId, ctx.organizationId),
+                eq(glAccounts.companyId, note.companyId),
+                eq(glAccounts.id, refundAccountId),
+              ),
+            )
+            .limit(1);
+          if (!acct) throw new NotFoundError("Refund GL account not found in company");
+          if (!acct.isActive || !acct.isPaymentAccount || acct.accountType !== "ASSET") {
+            throw new ValidationError(
+              "Refund account must be an active Cash or Bank payment account",
+            );
+          }
+        } else {
+          refundAccountId = glMap.get(input.paymentMode === "CASH" ? "CASH" : "BANK")!;
+        }
+
+        const journal = await postJournalEntry(tx, {
+          organizationId: ctx.organizationId,
+          companyId: note.companyId,
+          branchId: targetBranchId,
+          entryDate: input.refundDate,
+          sourceDocType: "CREDIT_NOTE",
+          sourceDocId: note.id,
+          narration: `Customer refund for Credit Note ${note.creditNoteNumber}`,
+          createdByUserId: ctx.user.id,
+          lines: [
+            {
+              glAccountId: glMap.get("AR")!,
+              partyId: note.customerId,
+              debit: amount.toFixed(MONEY_SCALE),
+              description: `Refund for ${note.creditNoteNumber}`,
+            },
+            {
+              glAccountId: refundAccountId,
+              credit: amount.toFixed(MONEY_SCALE),
+              description: `Refund payout for ${note.creditNoteNumber}`,
+            },
+          ],
+        });
+
+        const nextAvailable = available.minus(amount);
+        await tx
+          .update(creditNotes)
+          .set({
+            availableCreditAmount: nextAvailable.toFixed(MONEY_SCALE),
+            updatedAt: sql`NOW()`,
+          })
+          .where(
+            and(eq(creditNotes.organizationId, ctx.organizationId), eq(creditNotes.id, note.id)),
+          );
+
+        const [app] = await tx
+          .insert(creditNoteApplications)
+          .values({
+            organizationId: ctx.organizationId,
+            companyId: note.companyId,
+            branchId: targetBranchId,
+            creditNoteId: note.id,
+            applicationType: "REFUND",
+            refundAccountId,
+            paymentMode: input.paymentMode,
+            referenceNumber: input.referenceNumber ?? null,
+            applicationDate: input.refundDate,
+            amount: amount.toFixed(MONEY_SCALE),
+            journalEntryId: journal.journalEntryId,
+            notes: input.notes ?? null,
+            createdByUserId: ctx.user.id,
+          })
+          .returning();
+
+        await recordAuditLog(tx, {
+          organizationId: ctx.organizationId,
+          actorUserId: ctx.user.id,
+          action: "credit_note.refunded",
+          entityType: "credit_note",
+          entityId: note.id,
+          requestId,
+          metadata: {
+            applicationId: app!.id,
+            journalEntryId: journal.journalEntryId,
+            amount: amount.toFixed(MONEY_SCALE),
+            availableCreditRemaining: nextAvailable.toFixed(MONEY_SCALE),
+          },
+        });
+
+        return {
+          resourceId: app!.id,
+          result: {
+            applicationId: app!.id,
+            creditNoteId: note.id,
+            journalEntryId: journal.journalEntryId,
+            amount: amount.toFixed(MONEY_SCALE),
+            availableCreditAmount: nextAvailable.toFixed(MONEY_SCALE),
           },
         };
       },
