@@ -48,7 +48,9 @@ export default async function TrialBalancePage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">Trial Balance</h1>
+          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
+            Trial Balance
+          </h1>
           <p className="text-sm text-[var(--q-ink-muted)]">
             Double-entry closing balances with interactive GL Account Ledger drill-down.
           </p>

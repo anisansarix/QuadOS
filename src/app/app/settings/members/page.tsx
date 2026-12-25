@@ -20,7 +20,9 @@ export default async function MembersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">Team &amp; Roles</h1>
+        <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
+          Team &amp; Roles
+        </h1>
         <p className="text-sm text-[var(--q-ink-muted)]">
           Manage member access and role-based permissions for this workspace.
         </p>

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { computeGstinCheckDigit } from "../../src/lib/india";
+import { clickSidebarNav, expandSidebarSection, getSidebarNav } from "./helpers/nav";
 
 function makeValidGstin(prefix14: string): string {
   const check = computeGstinCheckDigit(prefix14);
@@ -59,20 +60,13 @@ test.describe("QuadOS Phase 3.3 full browser platform journey (quados_test)", ()
     // 3. Overview page shows org, company, FY label, both module badges, and Warehouses link
     await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
     await expect(page.getByRole("heading", { name: orgName })).toBeVisible();
-    await expect(page.getByText("Trading / Inventory")).toBeVisible();
-    await expect(page.getByText("Services / Agencies")).toBeVisible();
+    await expect(page.getByText("Inventory Active")).toBeVisible();
     await expect(page.getByText(/FY\d{4}-\d{2}/).first()).toBeVisible();
-    await expect(
-      page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", {
-        name: "Warehouses",
-      }),
-    ).toBeVisible();
+    await expandSidebarSection(page, "Setup & Admin");
+    await expect(getSidebarNav(page).getByRole("link", { name: "Warehouses" })).toBeVisible();
 
     // 4. Add second Maharashtra (27) branch as default
-    await page
-      .getByRole("navigation", { name: "Workspace navigation" })
-      .getByRole("link", { name: "Branches & GSTINs" })
-      .click();
+    await clickSidebarNav(page, "Branches & GSTINs", "Setup & Admin");
     await expect(page).toHaveURL(/\/app\/settings\/branches/);
     await page.getByLabel("Indian State / UT").selectOption("27");
     await page.getByLabel("Branch Name").fill("Mumbai Branch");
@@ -90,10 +84,7 @@ test.describe("QuadOS Phase 3.3 full browser platform journey (quados_test)", ()
     await expect(amdRow.getByText("Default", { exact: true })).toHaveCount(0);
 
     // 5. Disable Inventory & Warehouses module and verify persistence across reload
-    await page
-      .getByRole("navigation", { name: "Workspace navigation" })
-      .getByRole("link", { name: "Company Settings" })
-      .click();
+    await clickSidebarNav(page, "Company Settings", "Setup & Admin");
     await expect(page).toHaveURL(/\/app\/settings\/company/);
     const inventoryCheckbox = page.getByLabel("Inventory & Warehouses").first();
     await expect(inventoryCheckbox).toBeChecked();
@@ -103,17 +94,11 @@ test.describe("QuadOS Phase 3.3 full browser platform journey (quados_test)", ()
 
     await page.reload();
     await expect(page.getByLabel("Inventory & Warehouses").first()).not.toBeChecked();
-    await expect(
-      page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", {
-        name: "Warehouses",
-      }),
-    ).toHaveCount(0);
+    await expect(page.getByText("Services Mode")).toBeVisible();
+    await expect(getSidebarNav(page).getByRole("link", { name: "Warehouses" })).toHaveCount(0);
 
     // 6. Verify immutable audit log entries
-    await page
-      .getByRole("navigation", { name: "Workspace navigation" })
-      .getByRole("link", { name: "Audit Log" })
-      .click();
+    await clickSidebarNav(page, "Audit Log", "Setup & Admin");
     await expect(page).toHaveURL(/\/app\/settings\/audit-logs/);
     await expect(page.getByText("organization.created")).toBeVisible();
     await expect(page.getByText("branch.created")).toBeVisible();

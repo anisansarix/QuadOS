@@ -24,8 +24,9 @@ export default async function OnboardingPage() {
             Set up your QuadOS workspace
           </h1>
           <p className="text-sm text-[var(--q-ink-muted)]">
-            Signed in as <span className="font-medium text-[var(--q-ink)]">{session.user.email}</span>.
-            Configure your organization, primary company, and GST branch registration.
+            Signed in as{" "}
+            <span className="font-medium text-[var(--q-ink)]">{session.user.email}</span>. Configure
+            your organization, primary company, and GST branch registration.
           </p>
         </div>
       </div>

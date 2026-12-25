@@ -51,7 +51,9 @@ export function CreditNotesClient({
       </CardHeader>
       <CardContent>
         {creditNotes.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">No credit notes issued yet.</p>
+          <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
+            No credit notes issued yet.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <Table>

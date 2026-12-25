@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { computeGstinCheckDigit } from "../../src/lib/india";
+import { clickSidebarNav } from "./helpers/nav";
 
 function makeValidGstin(prefix14: string): string {
   const check = computeGstinCheckDigit(prefix14);
@@ -64,10 +65,8 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     await page.getByRole("button", { name: "Create Workspace" }).click();
     await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 
-    const nav = page.getByRole("navigation", { name: "Workspace navigation" });
-
     // 2. Customize Invoice PDF Template
-    await nav.getByRole("link", { name: "Invoice PDF Template" }).click();
+    await clickSidebarNav(page, "Invoice PDF Template", "Setup & Admin");
     await expect(page).toHaveURL(/\/app\/settings\/pdf/);
     await page.getByLabel("Accent Color", { exact: true }).fill("#1D4ED8");
     await page.getByLabel("Tagline (optional)").fill("Trusted B2B Partner");
@@ -84,7 +83,7 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     await expect(page.getByLabel("UPI ID (VPA)")).toHaveValue("o2ctraders@okhdfcbank");
 
     // 3. Create Customer (MH 27) & Service Item (SAC 998314, ₹10,000, GST 18%)
-    await nav.getByRole("link", { name: "Parties" }).click();
+    await clickSidebarNav(page, "Parties");
     await expect(page).toHaveURL(/\/app\/masters\/parties/);
     await page.getByLabel("Party Type", { exact: true }).selectOption("CUSTOMER");
     await page.getByLabel("Party Code").fill("CUST-O2C");
@@ -117,7 +116,7 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     });
     expect(patchPartyRes.status()).toBe(200);
 
-    await nav.getByRole("link", { name: "Items & Services" }).click();
+    await clickSidebarNav(page, "Items & Services");
     await expect(page).toHaveURL(/\/app\/masters\/items/);
     await page.getByLabel("Item Type", { exact: true }).selectOption("SERVICE");
     await page.getByLabel("SKU").fill("SRV-O2C");
@@ -131,7 +130,7 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     });
 
     // 4. Create Quotation -> verify live intra-state GST calculation
-    await nav.getByRole("link", { name: "Quotations" }).click();
+    await clickSidebarNav(page, "Quotations", "Orders & Notes");
     await expect(page).toHaveURL(/\/app\/sales\/quotations/);
     await page.getByRole("button", { name: "New Quotation" }).click();
     await page.getByLabel("Line 1 Catalog Item").selectOption({
@@ -270,7 +269,7 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     await expect(page.getByText("PAID", { exact: true })).toBeVisible();
 
     // 9. Second Invoice -> Issue Credit Note (price/service adjustment, restock unchecked) -> Post
-    await nav.getByRole("link", { name: "Tax Invoices" }).click();
+    await clickSidebarNav(page, "Tax Invoices");
     await expect(page).toHaveURL(/\/app\/sales\/invoices/);
     await page.getByRole("button", { name: "New Draft Invoice" }).click();
     await page.getByLabel("Line 1 Catalog Item").selectOption({
@@ -302,8 +301,8 @@ test.describe("QuadOS Phase 4.2c Order-to-Cash & PDF E2E journey (quados_test)",
     expect(cnPdfBuf.byteLength).toBeGreaterThan(2000);
     console.log(`[E2E] Downloaded Credit Note PDF: ${cnPdfBuf.byteLength} bytes`);
 
-    // Check Receipts & Credit Notes registers render cleanly
-    await nav.getByRole("link", { name: "Receipts" }).click();
+    // Check Receipts & TDS register renders cleanly
+    await clickSidebarNav(page, "Receipts & TDS");
     await expect(page).toHaveURL(/\/app\/sales\/receipts/);
     await expect(page.getByText("194J")).toBeVisible();
 

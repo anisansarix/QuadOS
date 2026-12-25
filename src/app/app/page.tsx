@@ -203,7 +203,11 @@ export default async function AppOverviewPage({
   const agingBuckets = arAging
     ? [
         { label: "Current", value: toDecimal(arAging.totals.current), tone: "bg-[#1B6B63]" },
-        { label: "1–30d overdue", value: toDecimal(arAging.totals.days1To30), tone: "bg-[#D99B26]" },
+        {
+          label: "1–30d overdue",
+          value: toDecimal(arAging.totals.days1To30),
+          tone: "bg-[#D99B26]",
+        },
         {
           label: "31–60d overdue",
           value: toDecimal(arAging.totals.days31To60),
@@ -214,7 +218,11 @@ export default async function AppOverviewPage({
           value: toDecimal(arAging.totals.days61To90),
           tone: "bg-[var(--q-accent)]",
         },
-        { label: "90+d overdue", value: toDecimal(arAging.totals.days90Plus), tone: "bg-[#9B2626]" },
+        {
+          label: "90+d overdue",
+          value: toDecimal(arAging.totals.days90Plus),
+          tone: "bg-[#9B2626]",
+        },
       ]
     : [];
 
@@ -236,7 +244,8 @@ export default async function AppOverviewPage({
                 </span>
               </>
             ) : null}{" "}
-            · <span className="font-mono text-[13px] font-medium text-[var(--q-ink)]">{fyLabel}</span>
+            ·{" "}
+            <span className="font-mono text-[13px] font-medium text-[var(--q-ink)]">{fyLabel}</span>
           </p>
         </div>
 
@@ -324,7 +333,11 @@ export default async function AppOverviewPage({
           {canReadSales ? (
             <Link
               href={`/app/sales/invoices${
-                draftInvoicesCount > 0 ? `?status=DRAFT${companyQuery ? `&${companyQuery}` : ""}` : companyQuery ? `?${companyQuery}` : ""
+                draftInvoicesCount > 0
+                  ? `?status=DRAFT${companyQuery ? `&${companyQuery}` : ""}`
+                  : companyQuery
+                    ? `?${companyQuery}`
+                    : ""
               }`}
               className="mt-1 inline-block text-xs text-[var(--q-ink-muted)] hover:text-[var(--q-accent)] hover:underline"
             >
@@ -350,7 +363,10 @@ export default async function AppOverviewPage({
                 href={`/app/reports/stock${companyQuery ? `?${companyQuery}` : ""}`}
                 className="mt-1 inline-block text-xs text-[var(--q-ink-muted)] hover:text-[var(--q-accent)] hover:underline"
               >
-                <abbr title="Accounting Standard 2 moving weighted-average cost" className="no-underline">
+                <abbr
+                  title="Accounting Standard 2 moving weighted-average cost"
+                  className="no-underline"
+                >
                   AS-2 weighted avg
                 </abbr>{" "}
                 · {warehouses.length} WH
@@ -460,7 +476,9 @@ export default async function AppOverviewPage({
                         <th className="px-3 py-[var(--q-cell-py)]">Customer</th>
                         <th className="px-3 py-[var(--q-cell-py)]">Status</th>
                         <th className="px-3 py-[var(--q-cell-py)] text-right">Total</th>
-                        <th className="hidden px-4 py-[var(--q-cell-py)] text-right sm:table-cell">Balance Due</th>
+                        <th className="hidden px-4 py-[var(--q-cell-py)] text-right sm:table-cell">
+                          Balance Due
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--q-border-subtle)]">
@@ -468,7 +486,10 @@ export default async function AppOverviewPage({
                         const bal = toDecimal(inv.balanceDue);
                         const label = inv.invoiceNumber ?? `Draft · ${inv.invoiceDate}`;
                         return (
-                          <tr key={inv.id} className="transition-colors hover:bg-[var(--q-canvas)]/80">
+                          <tr
+                            key={inv.id}
+                            className="transition-colors hover:bg-[var(--q-canvas)]/80"
+                          >
                             <td className="px-4 py-[var(--q-cell-py)]">
                               <Link
                                 href={`/app/sales/invoices/${inv.id}`}
@@ -553,7 +574,9 @@ export default async function AppOverviewPage({
                         <th className="px-3 py-[var(--q-cell-py)]">Vendor</th>
                         <th className="px-3 py-[var(--q-cell-py)]">Status</th>
                         <th className="px-3 py-[var(--q-cell-py)] text-right">Total</th>
-                        <th className="hidden px-4 py-[var(--q-cell-py)] text-right sm:table-cell">Balance Due</th>
+                        <th className="hidden px-4 py-[var(--q-cell-py)] text-right sm:table-cell">
+                          Balance Due
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--q-border-subtle)]">
@@ -562,7 +585,10 @@ export default async function AppOverviewPage({
                         const label =
                           bill.billNumber ?? bill.vendorBillNumber ?? `Draft · ${bill.billDate}`;
                         return (
-                          <tr key={bill.id} className="transition-colors hover:bg-[var(--q-canvas)]/80">
+                          <tr
+                            key={bill.id}
+                            className="transition-colors hover:bg-[var(--q-canvas)]/80"
+                          >
                             <td className="px-4 py-[var(--q-cell-py)]">
                               <Link
                                 href={`/app/purchases/bills/${bill.id}`}

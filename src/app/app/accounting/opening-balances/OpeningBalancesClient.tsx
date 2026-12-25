@@ -429,7 +429,10 @@ export function OpeningBalancesClient({
                                   setGlLines((prev) => prev.filter((_, i) => i !== idx))
                                 }
                               >
-                                <Trash2 className="h-4 w-4 text-[var(--q-ink-subtle)]" aria-hidden="true" />
+                                <Trash2
+                                  className="h-4 w-4 text-[var(--q-ink-subtle)]"
+                                  aria-hidden="true"
+                                />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -667,7 +670,10 @@ export function OpeningBalancesClient({
                                   setStockLines((prev) => prev.filter((_, i) => i !== idx))
                                 }
                               >
-                                <Trash2 className="h-4 w-4 text-[var(--q-ink-subtle)]" aria-hidden="true" />
+                                <Trash2
+                                  className="h-4 w-4 text-[var(--q-ink-subtle)]"
+                                  aria-hidden="true"
+                                />
                               </Button>
                             </TableCell>
                           </TableRow>
@@ -725,7 +731,9 @@ export function OpeningBalancesClient({
                       <Badge variant="outline">{v.entryNumber}</Badge>
                     </TableCell>
                     <TableCell>{v.entryDate}</TableCell>
-                    <TableCell className="text-sm text-[var(--q-ink-muted)]">{v.narration ?? "—"}</TableCell>
+                    <TableCell className="text-sm text-[var(--q-ink-muted)]">
+                      {v.narration ?? "—"}
+                    </TableCell>
                     <TableCell className="text-right font-mono">{v.lineCount}</TableCell>
                     <TableCell className="text-right font-mono">
                       ₹{formatInrNumber(v.totalDebit)}

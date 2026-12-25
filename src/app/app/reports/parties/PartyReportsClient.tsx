@@ -217,7 +217,9 @@ export function PartyReportsClient({
                         <TableRow key={r.partyId}>
                           <TableCell className="font-medium">
                             {r.partyName}{" "}
-                            <span className="text-xs text-[var(--q-ink-subtle)]">({r.partyCode})</span>
+                            <span className="text-xs text-[var(--q-ink-subtle)]">
+                              ({r.partyCode})
+                            </span>
                           </TableCell>
                           <TableCell className="text-right font-mono">{r.openDocCount}</TableCell>
                           <TableCell className="text-right font-mono">

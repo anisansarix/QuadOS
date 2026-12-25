@@ -394,7 +394,9 @@ export function PdfSettingsClient({
                   <img src={logoDataUrl} alt="Preview logo" className="h-8 w-auto object-contain" />
                 ) : null}
                 <p className="text-sm font-semibold text-[var(--q-ink)]">{companyName}</p>
-                {tagline ? <p className="text-[11px] text-[var(--q-ink-subtle)]">{tagline}</p> : null}
+                {tagline ? (
+                  <p className="text-[11px] text-[var(--q-ink-subtle)]">{tagline}</p>
+                ) : null}
               </div>
               <span
                 className="text-xs font-bold tracking-wide uppercase"

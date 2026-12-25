@@ -179,7 +179,9 @@ export function TrialBalanceClient({
                     <TableRow key={row.glAccountId}>
                       <TableCell className="font-mono text-xs">{row.code}</TableCell>
                       <TableCell className="font-medium">{row.name}</TableCell>
-                      <TableCell className="text-xs text-[var(--q-ink-subtle)]">{row.accountType}</TableCell>
+                      <TableCell className="text-xs text-[var(--q-ink-subtle)]">
+                        {row.accountType}
+                      </TableCell>
                       <TableCell className="text-right font-mono">
                         {formatInrNumber(row.openingDebit)}
                       </TableCell>

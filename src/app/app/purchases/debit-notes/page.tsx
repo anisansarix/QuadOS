@@ -37,7 +37,9 @@ export default async function DebitNotesPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">Debit Notes</h1>
+          <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
+            Debit Notes
+          </h1>
           <p className="text-sm text-[var(--q-ink-muted)]">
             Reverse Purchase Bill balances for price variances or returned goods.
           </p>

@@ -537,11 +537,7 @@ export function AppShell({
           aria-modal="true"
           aria-label="Workspace navigation"
         >
-          <div
-            className="fixed inset-0 bg-[#0F1519]/50"
-            onClick={closeDrawer}
-            aria-hidden="true"
-          />
+          <div className="fixed inset-0 bg-[#0F1519]/50" onClick={closeDrawer} aria-hidden="true" />
           <aside className="relative z-10 h-full w-64 border-r border-[var(--q-rail-edge)] bg-[var(--q-rail)]">
             {renderSidebarContent(true)}
           </aside>
@@ -563,7 +559,10 @@ export function AppShell({
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <Link href="/app" className={cn("flex items-center rounded-[var(--q-radius)]", RAIL_FOCUS)}>
+          <Link
+            href="/app"
+            className={cn("flex items-center rounded-[var(--q-radius)]", RAIL_FOCUS)}
+          >
             <QuadOSLogo tone={isLightRail ? "dark" : "light"} size="sm" />
           </Link>
           {canReadSales ? (

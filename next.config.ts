@@ -12,8 +12,11 @@ const contentSecurityPolicy = [
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   // isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
-  isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:8400" : "script-src 'self' 'unsafe-inline'",isDev ? "connect-src 'self' http://localhost:8400" : "connect-src 'self'",
- ].join("; ");
+  isDev
+    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:8400"
+    : "script-src 'self' 'unsafe-inline'",
+  isDev ? "connect-src 'self' http://localhost:8400" : "connect-src 'self'",
+].join("; ");
 
 const securityHeaders = [
   {

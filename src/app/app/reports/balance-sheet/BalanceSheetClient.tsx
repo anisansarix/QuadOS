@@ -174,7 +174,10 @@ export function BalanceSheetClient({
                 <TableBody>
                   {report.liabilities.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={3} className="text-center text-sm text-[var(--q-ink-subtle)]">
+                      <TableCell
+                        colSpan={3}
+                        className="text-center text-sm text-[var(--q-ink-subtle)]"
+                      >
                         No liabilities.
                       </TableCell>
                     </TableRow>

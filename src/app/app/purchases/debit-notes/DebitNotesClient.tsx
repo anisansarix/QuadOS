@@ -54,7 +54,9 @@ export function DebitNotesClient({
       </CardHeader>
       <CardContent>
         {debitNotes.length === 0 ? (
-          <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">No debit notes issued yet.</p>
+          <p className="py-6 text-center text-sm text-[var(--q-ink-subtle)]">
+            No debit notes issued yet.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <Table>

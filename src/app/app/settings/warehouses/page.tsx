@@ -20,7 +20,9 @@ export default async function WarehousesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">Warehouses</h1>
+        <h1 className="font-[family-name:var(--q-font-display)] text-2xl font-semibold tracking-tight text-[var(--q-ink)]">
+          Warehouses
+        </h1>
         <p className="text-sm text-[var(--q-ink-muted)]">
           Manage physical stock locations across your companies and branches.
         </p>
