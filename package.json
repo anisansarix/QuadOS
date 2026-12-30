@@ -24,7 +24,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1196.0",
     "@date-fns/tz": "^1.5.0",
-    "@radix-ui/react-slot": "^1.5.4",
+    "@radix-ui/react-slot": "^1.5.6",
     "better-auth": "^1.7.31",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
